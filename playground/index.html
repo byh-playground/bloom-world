@@ -240,7 +240,7 @@ const GAMES=[
   {id:'bloom-sketch-town',source:'manifest',repo:'bloom-sketch-town',url:'https://byh-playground.github.io/bloom-sketch-town/',art:'sketch'},
   {id:'bloom-bounko',source:'manifest',repo:'bloom-bounko',url:'https://byh-playground.github.io/bloom-bounko/',art:'bounko'},
   {id:'bloom-digmori',source:'manifest',repo:'bloom-digmori',url:'https://byh-playground.github.io/bloom-digmori/',art:'digmori'},
-  {id:'bloom-soulmori',source:'manifest',repo:'bloom-soulmori',url:'https://byh-playground.github.io/bloom-soulmori/',art:'soulmori'},
+  {id:'bloom-soulmori',source:'manifest',repo:'bloom-soulmori',url:'https://byh-playground.github.io/bloom-soulmori/',art:'soulmori',stableOnPages:true},
   {id:'meow-tumble',source:'manifest',repo:'meow-tumble',url:'https://byh-playground.github.io/meow-tumble/',art:'meow'},
   {id:'budmori-io',source:'manifest',repo:'budmori-io',url:'https://byh-playground.github.io/budmori-io/',art:'budmori'},
   {id:'yarn-mayhem',source:'manifest',repo:'yarn-mayhem',url:'https://byh-playground.github.io/yarn-mayhem/',art:'yarn'},
@@ -343,7 +343,8 @@ function releaseFor(g,channel=currentChannel){
   const tag=data[kind];
   if(!tag)return null;
   // 매니페스트 게임의 Nightly는 main 최신 배포(GitHub Pages)를 그대로 실행한다.
-  const url=kind==='nightly'&&g.source==='manifest'?g.url:`https://rawcdn.githack.com/${releaseConfig.owner}/${g.repo}/${encodeURIComponent(tag)}/index.html`;
+  const url=g.source==='manifest'&&kind==='nightly'?g.url:
+    g.source==='manifest'&&kind==='stable'&&g.stableOnPages?new URL('stable/'+encodeURIComponent(tag.slice(1))+'/',g.url).href:`https://rawcdn.githack.com/${releaseConfig.owner}/${g.repo}/${encodeURIComponent(tag)}/index.html`;
   return {channel:kind,tag,url};
 }
 function captureFocus(){
