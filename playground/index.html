@@ -240,6 +240,7 @@ const GAMES=[
   {id:'bloom-sketch-town',source:'manifest',repo:'bloom-sketch-town',url:'https://byh-playground.github.io/bloom-sketch-town/',art:'sketch'},
   {id:'bloom-bounko',source:'manifest',repo:'bloom-bounko',url:'https://byh-playground.github.io/bloom-bounko/',art:'bounko'},
   {id:'bloom-digmori',source:'manifest',repo:'bloom-digmori',url:'https://byh-playground.github.io/bloom-digmori/',art:'digmori'},
+  {id:'bloom-soulmori',source:'manifest',repo:'bloom-soulmori',url:'https://byh-playground.github.io/bloom-soulmori/',art:'soulmori',stableOnPages:true},
   {id:'meow-tumble',source:'manifest',repo:'meow-tumble',url:'https://byh-playground.github.io/meow-tumble/',art:'meow'},
   {id:'budmori-io',source:'manifest',repo:'budmori-io',url:'https://byh-playground.github.io/budmori-io/',art:'budmori'},
   {id:'yarn-mayhem',source:'manifest',repo:'yarn-mayhem',url:'https://byh-playground.github.io/yarn-mayhem/',art:'yarn'},
@@ -251,6 +252,10 @@ function svgScene(id,body,defs=''){
 }
 function art(name,suffix='card'){
  const id=`scene-${name}-${suffix}`;
+ if(name==='soulmori'){
+  return svgScene(id,'<rect width="760" height="460" fill="#344b4b"/><path d="M0 172L160 73l150 75 159-92 291 150V0H0z" fill="#789b96"/><path d="M0 292l338-148 422 153-390 146z" fill="#273e33"/><path d="M0 273l338-148 422 153-390 146z" fill="#66825a"/><ellipse cx="367" cy="277" rx="201" ry="72" fill="#4a6549" stroke="#91a482" stroke-width="12"/><path d="M239 246l37-113 69-36 135 43 42 109-93 25-24 45h-79l-28-45z" fill="#4c5e61"/><path d="M276 133l68-35 100 25-35 53-81 9z" fill="#8b9c93"/><path d="M324 184l86-14 49 28-11 35-110 16z" fill="#263e45"/><path d="M340 206l24-4v11l-24 4zm51-8 24-4v11l-24 4z" fill="#adf8ee"/><path d="M365 266l31-10 18 12-30 25z" fill="#67dbe2"/><path d="M363 333l8 30-15 26h-18l2-23-15-20 7-23z" fill="#cba47b"/><path d="M367 351q42-76 94-48M344 355q-35-48-79-57" fill="none" stroke="#baecea" stroke-width="3" opacity=".7"/><circle cx="474" cy="306" r="14" fill="#a5e7e5"/><circle cx="255" cy="300" r="11" fill="#a5e7e5"/>');
+ }
+
  if(name==='rally'){
   const bg=`<rect width="760" height="460" fill="#203b31"/><path d="M-20 90Q160-25 370 95T790 86V-30H-20Z" fill="#577d57"/><path d="M-40 425Q120 290 266 342T804 267V510H-40Z" fill="#2c5440"/><path d="M-40 232Q185 157 298 255T790 205" fill="none" stroke="#89aa76" stroke-width="75" opacity=".11"/><path d="M0 0V460M70 0V460M140 0V460M210 0V460M280 0V460M350 0V460M420 0V460M490 0V460M560 0V460M630 0V460M700 0V460M0 30H760M0 100H760M0 170H760M0 240H760M0 310H760M0 380H760M0 450H760" stroke="#d9eac1" stroke-width=".6" opacity=".07"/>`;
   const f=(x,y,s,c,core)=>`<g transform="translate(${x} ${y}) scale(${s})"><ellipse cy="23" rx="30" ry="12" fill="#07170d" opacity=".25"/><circle r="27" fill="${c}" stroke="#a5c2a2" stroke-width="3"/><circle r="18" fill="#294432"/><path d="M0-24C12-20 16-10 11 0 7 11 0 14 0 14S-12 6-10-4-7-20 0-24Z" fill="${core}"/><path d="M-17-10q-14 2-12 13t14 11M17-10q14 2 12 13t-14 11" fill="none" stroke="#d7e8b0" stroke-width="4" stroke-linecap="round"/><circle cy="-5" r="5" fill="#143d30"/></g>`;
@@ -338,7 +343,8 @@ function releaseFor(g,channel=currentChannel){
   const tag=data[kind];
   if(!tag)return null;
   // 매니페스트 게임의 Nightly는 main 최신 배포(GitHub Pages)를 그대로 실행한다.
-  const url=kind==='nightly'&&g.source==='manifest'?g.url:`https://rawcdn.githack.com/${releaseConfig.owner}/${g.repo}/${encodeURIComponent(tag)}/index.html`;
+  const url=g.source==='manifest'&&kind==='nightly'?g.url:
+    g.source==='manifest'&&kind==='stable'&&g.stableOnPages?new URL('stable/'+encodeURIComponent(tag.slice(1))+'/',g.url).href:`https://rawcdn.githack.com/${releaseConfig.owner}/${g.repo}/${encodeURIComponent(tag)}/index.html`;
   return {channel:kind,tag,url};
 }
 function captureFocus(){
