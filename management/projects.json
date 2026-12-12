@@ -1,0 +1,27 @@
+{
+    "organization": "byh-playground",
+    "groups": [
+        {
+            "name": "주력",
+            "repos": {
+                "bloom-soulmori": "소울모리"
+            }
+        },
+        {
+            "name": "상시",
+            "repos": {
+                "bloom-reference": "BLOOM Reference",
+                "bloom-gamekit": "BLOOM GameKit"
+            }
+        },
+        {
+            "name": "최근",
+            "repos": {
+                "rally-frontier": "쌀콩팡!",
+                "pinmori": "핀모리",
+                "bloom-numori": "넘모리",
+                "bloom-takraw": "블룸 발배구"
+            }
+        }
+    ]
+}
