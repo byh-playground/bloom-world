@@ -15,5 +15,20 @@
             "goal": "공통 CI에서 게임별 Worker를 배포 또는 재사용하고, 레이드·매칭·멀티 원정의 실제 접속을 확인한 뒤 Pages에 게시합니다."
         }
     ],
-    "followUps": []
+    "followUps": [
+        {
+            "repo": "pinmori",
+            "initiative": "relay",
+            "summary": "이전 핀모리 릴레이 종료 확인",
+            "next": "이전 계정 정리 후 기존 /health 응답 종료와 새 멀티 원정 입장을 확인합니다.",
+            "url": "https://github.com/byh-playground/pinmori/pull/114"
+        },
+        {
+            "repo": "rally-frontier",
+            "initiative": "relay",
+            "summary": "이전 쌀콩팡 매칭 서버 종료 확인",
+            "next": "이전 계정 정리 후 기존 대기열 상태 응답 종료와 새 매칭 서버의 정상 응답을 확인합니다.",
+            "url": "https://github.com/byh-playground/rally-frontier/pull/546"
+        }
+    ]
 }
