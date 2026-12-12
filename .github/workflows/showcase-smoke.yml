@@ -30,6 +30,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+          check-latest: true
       - run: npm install --no-save --ignore-scripts playwright@1.63.0 @dimforge/rapier3d-deterministic-compat@0.21.0
       - run: npx playwright install --with-deps chromium
       - run: timeout 420s node playground/showcase-smoke.cjs
