@@ -15,20 +15,5 @@
             "goal": "GameKit 공통 릴레이 검증 후 Pages에 게시합니다."
         }
     ],
-    "followUps": [
-        {
-            "repo": "pinmori",
-            "initiative": "node26",
-            "summary": "GitHub 기본 Pages 작업에서 Node.js 20 경고 확인",
-            "next": "Pages 게시 방식 변경을 검토할 때 다시 확인",
-            "url": "https://github.com/byh-playground/pinmori/actions/runs/48937986985"
-        },
-        {
-            "repo": "bloom-takraw",
-            "initiative": "node26",
-            "summary": "GitHub 기본 Pages 작업에서 Node.js 20 경고 확인",
-            "next": "Pages 게시 방식 변경을 검토할 때 다시 확인",
-            "url": "https://github.com/byh-playground/bloom-takraw/actions/runs/48937992201"
-        }
-    ]
+    "followUps": []
 }
