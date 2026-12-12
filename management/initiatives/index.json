@@ -10,9 +10,9 @@
         {
             "id": "relay",
             "name": "Worker 배포",
-            "scope": ["bloom-soulmori"],
+            "scope": ["bloom-soulmori", "rally-frontier", "pinmori"],
             "check": "relay",
-            "goal": "GameKit 공통 릴레이 검증 후 Pages에 게시합니다."
+            "goal": "공통 CI에서 게임별 Worker를 배포 또는 재사용하고, 레이드·매칭·멀티 원정의 실제 접속을 확인한 뒤 Pages에 게시합니다."
         }
     ],
     "followUps": []
