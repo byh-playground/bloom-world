@@ -1,19 +1,19 @@
-# 블룸 (Bloom)
+# BLOOM World
 
-BLOOM 프로젝트의 관리 범위와 공통 유지보수 과제를 정리하고, 세계관 위키와 게임 전시장을 운영합니다.
-
-[세계관 위키 읽기](https://byh-playground.github.io/bloom-world/) · [게임 전시장 BLOOM PLAYGROUND](https://byh-playground.github.io/bloom-world/playground/) · [HTML 원본](index.html)
+[월드 대시보드](https://byh-playground.github.io/bloom-world/)에서 현재 관리하는 프로젝트, 공통 과제와 후속 작업을 확인합니다. 게임은 [블룸 커뮤니티](https://byh-playground.github.io/bloom-community/)에서 엽니다.
 
 ## 프로젝트 관리
 
-[프로젝트 관리 화면](https://byh-playground.github.io/bloom-world/management/) · [운영 안내](management/README.md) · [대상과 등급](management/projects.json) · [공통 과제](management/initiatives/index.json)
+- [상세 보고서](https://byh-playground.github.io/bloom-world/management/)에서 GitHub 공개 정보를 조회합니다. 권한이 필요한 점검은 로컬에서 `node management/scripts/status.mjs`를 실행합니다.
+- [관리 대상과 등급](management/projects.json)은 공통 유지보수의 기준입니다. 작업 전에 `node management/scripts/status.mjs --targets`로 대상을 확인합니다. 관찰 프로젝트는 기본 작업에서 제외합니다.
+- [공통 과제와 후속 작업](management/initiatives/index.json)은 과제별 범위와 다음 조치의 원본입니다. 수정 방법은 [운영 안내](management/README.md)를 참고하세요.
 
-기본 점검은 주력·상시·최근 그룹에 한정합니다. 다른 저장소는 관찰로 분류하며 각 게임의 구현·검증·배포는 해당 저장소에서 진행합니다. `node management/scripts/status.mjs --targets`로 범위를 확인하고, `node management/scripts/status.mjs`로 로컬 보고서를 만듭니다.
+## 세계관과 게임
 
-## 세계관과 전시장
+[세계관 위키](https://byh-playground.github.io/bloom-world/wiki/)에서 블룸의 역사와 세계 설정을 읽을 수 있습니다. [위키 원본](wiki/index.html)에 공통 설정을 기록하고, 작품별 규칙과 세부 설정은 각 게임 저장소에서 관리합니다.
 
-공통 세계관의 기준은 `index.html` 한 곳에서 관리합니다. 최초 등록본은 제공된 HTML 원문을 그대로 보존했습니다.
+기존 전시장 주소는 커뮤니티로 연결됩니다. [게임 정보 스키마](playground/bloom-game.schema.json)는 이를 참조하는 게임의 배포 검사를 위해 현재 주소를 유지합니다.
 
-[RALLY FRONTIER](https://github.com/byh-playground/rally-frontier)는 블룸의 문명 확장기를 다루는 작품입니다. 작품별 게임 규칙과 세부 설정은 각 게임 저장소에서 관리하고, 공통 설정은 이 위키를 참조합니다.
+## 게시
 
-GitHub Pages는 `main` 브랜치의 루트(`/`)를 게시합니다. 변경은 작업 브랜치에서 검토해 `main`에 머지하며, 머지가 곧 공개 반영입니다.
+GitHub Pages는 `main` 브랜치 루트를 게시합니다. 변경은 작업 브랜치의 PR에서 검증한 뒤 병합합니다. 로컬에서 확인할 때는 저장소 루트에서 `python -m http.server 8000 --bind 127.0.0.1`을 실행하고 [대시보드](http://127.0.0.1:8000/)를 엽니다.
