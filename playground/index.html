@@ -231,21 +231,79 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 </main>
 <footer class="site-footer"><div class="shell"><div class="footer-top"><span class="footer-label">BLOOM <span>✳</span> PLAYGROUND</span><div class="footer-social"><a href="#games">게임</a><a href="https://github.com/byh-playground" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a href="https://byh-playground.github.io/bloom-world/" target="_blank" rel="noopener noreferrer">세계관 ↗</a></div></div><div class="footer-bottom"><span>© 2026 BLOOM PLAYGROUND</span><span>대표 이미지: 게임 소개용 일러스트</span></div></div></footer>
 <dialog class="game-dialog" id="gameDialog" aria-labelledby="dialogTitle"><button type="button" class="dialog-close" id="dialogClose" aria-label="상세 보기 닫기"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M5 5 19 19M19 5 5 19"/></svg></button><div class="dialog-image" id="dialogImage"></div><div class="dialog-content" id="dialogContent"></div></dialog>
+<script id="game-catalog" type="application/json">
+[
+  {
+    "id": "rally-frontier",
+    "source": "manifest",
+    "repo": "rally-frontier",
+    "url": "https://byh-playground.github.io/rally-frontier/",
+    "art": "rally"
+  },
+  {
+    "id": "bloom-sketch-town",
+    "source": "manifest",
+    "repo": "bloom-sketch-town",
+    "url": "https://byh-playground.github.io/bloom-sketch-town/",
+    "art": "sketch"
+  },
+  {
+    "id": "bloom-bounko",
+    "source": "manifest",
+    "repo": "bloom-bounko",
+    "url": "https://byh-playground.github.io/bloom-bounko/",
+    "art": "bounko"
+  },
+  {
+    "id": "bloom-digmori",
+    "source": "manifest",
+    "repo": "bloom-digmori",
+    "url": "https://byh-playground.github.io/bloom-digmori/",
+    "art": "digmori"
+  },
+  {
+    "id": "bloom-soulmori",
+    "source": "manifest",
+    "repo": "bloom-soulmori",
+    "url": "https://byh-playground.github.io/bloom-soulmori/",
+    "art": "soulmori",
+    "stableOnPages": true
+  },
+  {
+    "id": "meow-tumble",
+    "source": "manifest",
+    "repo": "meow-tumble",
+    "url": "https://byh-playground.github.io/meow-tumble/",
+    "art": "meow"
+  },
+  {
+    "id": "budmori-io",
+    "source": "manifest",
+    "repo": "budmori-io",
+    "url": "https://byh-playground.github.io/budmori-io/",
+    "art": "budmori"
+  },
+  {
+    "id": "yarn-mayhem",
+    "source": "manifest",
+    "repo": "yarn-mayhem",
+    "url": "https://byh-playground.github.io/yarn-mayhem/",
+    "art": "yarn"
+  },
+  {
+    "id": "squish-born",
+    "source": "manifest",
+    "repo": "squish-born",
+    "url": "https://byh-playground.github.io/squish-born/",
+    "art": "squish"
+  }
+]
+</script>
 <script>
 'use strict';
 const arrowIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 19 19 5M8 5h11v11"/></svg>';
 const playIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m9 6 10 6-10 6V6Z" stroke-linejoin="round"/></svg>';
-const GAMES=[
-  {id:'rally-frontier',source:'manifest',repo:'rally-frontier',url:'https://byh-playground.github.io/rally-frontier/',art:'rally'},
-  {id:'bloom-sketch-town',source:'manifest',repo:'bloom-sketch-town',url:'https://byh-playground.github.io/bloom-sketch-town/',art:'sketch'},
-  {id:'bloom-bounko',source:'manifest',repo:'bloom-bounko',url:'https://byh-playground.github.io/bloom-bounko/',art:'bounko'},
-  {id:'bloom-digmori',source:'manifest',repo:'bloom-digmori',url:'https://byh-playground.github.io/bloom-digmori/',art:'digmori'},
-  {id:'bloom-soulmori',source:'manifest',repo:'bloom-soulmori',url:'https://byh-playground.github.io/bloom-soulmori/',art:'soulmori',stableOnPages:true},
-  {id:'meow-tumble',source:'manifest',repo:'meow-tumble',url:'https://byh-playground.github.io/meow-tumble/',art:'meow'},
-  {id:'budmori-io',source:'manifest',repo:'budmori-io',url:'https://byh-playground.github.io/budmori-io/',art:'budmori'},
-  {id:'yarn-mayhem',source:'manifest',repo:'yarn-mayhem',url:'https://byh-playground.github.io/yarn-mayhem/',art:'yarn'},
-  {id:'squish-born',source:'manifest',repo:'squish-born',url:'https://byh-playground.github.io/squish-born/',art:'squish'}
-];
+const GAMES=JSON.parse(document.getElementById('game-catalog').textContent);
 const items=id=>Array.from({length:id},(_,i)=>i);
 function svgScene(id,body,defs=''){
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 460" preserveAspectRatio="xMidYMid slice" role="img" aria-label="게임 소개용 일러스트"><defs><linearGradient id="${id}-shade" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-opacity=".18"/></linearGradient>${defs}</defs>${body}</svg>`;
@@ -494,22 +552,29 @@ function validCachedRelease(entry,now){
     Number.isFinite(entry.checkedAt)&&entry.checkedAt>=0&&entry.checkedAt<=now&&now-entry.checkedAt<releaseConfig.cache.maxAgeMs&&
     releaseConfig.channels.every(kind=>entry[kind]===null||(typeof entry[kind]==='string'&&releaseConfig.tags[kind].test(entry[kind])));
 }
-function restoreReleaseCache(){
-  let cache=null;
-  try{cache=JSON.parse(sessionStorage.getItem(releaseConfig.cache.key)||'null');}catch{}
-  const now=Date.now();
-  for(const g of GAMES){
-    if(releaseRequests.has(g.repo))continue;
-    const entry=cache&&typeof cache==='object'&&!Array.isArray(cache)?cache[g.repo]:null;
-    let parsed=null;
-    if(g.source==='manifest'&&validCachedRelease(entry,now)){try{parsed=parseManifest(entry.manifest);}catch{}}
-    if(parsed){
-      Object.assign(g,parsed.info);
-      RELEASES[g.repo]={status:'ready',stable:parsed.stable,nightly:parsed.nightly,checkedAt:entry.checkedAt,manifest:entry.manifest};
-    }else RELEASES[g.repo]=g.source!=='manifest'&&validCachedRelease(entry,now)?
-      {status:'ready',stable:entry.stable,nightly:entry.nightly,checkedAt:entry.checkedAt}:
-      {status:'loading',stable:null,nightly:null};
-  }
+// Cached descriptions cannot authorize an unverified Pages release.
+function cachedManifest(g){
+  try{
+    const entry=JSON.parse(sessionStorage.getItem(releaseConfig.cache.key)||'null')?.[g.repo];
+    if(validCachedRelease(entry,Date.now())){
+      parseManifest(entry.manifest);
+      return entry;
+    }
+  }catch{}
+  return null;
+}
+async function publishedFile(g,name,signal){
+  const response=await fetch(g.url+name,{headers:{Accept:'application/json'},redirect:'error',cache:'no-cache',signal});
+  if(!response.ok)throw new Error(name+' HTTP '+response.status);
+  return response.json();
+}
+function verifyPackage(build){
+  const paths=[...Object.values(build.entries),...build.preloads,...build.boots];
+  if(build.classicFile)paths.push(build.classicFile);
+  const digest=value=>typeof value==='string'&&/^sha256-[a-zA-Z0-9+/]{43}=$/.test(value);
+  if(build.version!==1||!digest(build.loader)||!paths.length||
+     !paths.every(path=>Object.hasOwn(build.files,path)&&digest(build.files[path])))
+    throw new Error('Invalid GameKit release');
 }
 function saveReleaseCache(){
   const cache={};
@@ -527,13 +592,16 @@ async function requestRelease(g){
   if(!wasLoading){render();syncRoute();}
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),releaseConfig.request.timeoutMs);
   try{
-    const response=await fetch(g.url+'bloom-game.json',{headers:{Accept:'application/json'},signal:controller.signal});
-    if(!response.ok)throw new Error('bloom-game.json HTTP '+response.status);
-    const raw=await response.json();
+    const cached=cachedManifest(g);
+    const [raw,build]=await Promise.all([
+      cached?.manifest??publishedFile(g,'bloom-game.json',controller.signal),
+      publishedFile(g,'gamekit-release.json',controller.signal)
+    ]);
+    verifyPackage(build);
     if(controller.signal.aborted)throw new Error('Release lookup timed out');
     const parsed=parseManifest(raw);
     Object.assign(g,parsed.info);
-    RELEASES[g.repo]={status:'ready',stable:parsed.stable,nightly:parsed.nightly,checkedAt:Date.now(),manifest:raw};
+    RELEASES[g.repo]={status:'ready',stable:parsed.stable,nightly:parsed.nightly,checkedAt:cached?.checkedAt??Date.now(),manifest:raw};
   }catch(error){
     console.warn('Release lookup unavailable:',g.repo,error);
     resetManifestInfo(g,'게임 정보를 불러오지 못했습니다.');
@@ -552,7 +620,7 @@ async function retryFailedReleases(repo=null){
   finally{failed.forEach(g=>releaseRetries.delete(g.repo));render();syncRoute();}
 }
 async function loadReleases(){
-  restoreReleaseCache();render();syncRoute();
+  render();syncRoute();
   await Promise.all(GAMES.filter(g=>RELEASES[g.repo].status!=='ready').map(requestRelease));
 }
 loadReleases();
