@@ -1,5 +1,6 @@
 {
-    "initiatives": [
+    "initiatives": [],
+    "checks": [
         {
             "id": "node26",
             "name": "Node.js 26 LTS",
@@ -10,9 +11,50 @@
         {
             "id": "relay",
             "name": "Worker 배포",
-            "scope": ["bloom-soulmori", "rally-frontier", "pinmori"],
+            "scope": [
+                "bloom-soulmori",
+                "rally-frontier",
+                "pinmori"
+            ],
             "check": "relay",
-            "goal": "공통 CI에서 게임별 Worker를 배포 또는 재사용하고, 레이드·매칭·멀티 원정의 실제 접속을 확인한 뒤 Pages에 게시합니다."
+            "goal": "기본 브랜치의 CI에서 공통 Worker 배포 워크플로를 호출합니다."
+        }
+    ],
+    "history": [
+        {
+            "id": "node26",
+            "name": "Node.js 26 LTS",
+            "completedOn": "2026-12-26",
+            "targets": [
+                "bloom-soulmori",
+                "rally-frontier",
+                "pinmori",
+                "bloom-community",
+                "bloom-gamekit",
+                "bloom-world",
+                "bloom-reference",
+                "bloom-publisher"
+            ],
+            "evidence": [
+                "https://github.com/byh-playground/bloom-soulmori/pull/150",
+                "https://github.com/byh-playground/bloom-community/pull/43",
+                "https://github.com/byh-playground/bloom-publisher/pull/7"
+            ]
+        },
+        {
+            "id": "relay",
+            "name": "Worker 배포",
+            "completedOn": "2026-12-26",
+            "targets": [
+                "bloom-soulmori",
+                "rally-frontier",
+                "pinmori"
+            ],
+            "evidence": [
+                "https://github.com/byh-playground/bloom-soulmori/actions/runs/51900108303",
+                "https://github.com/byh-playground/rally-frontier/actions/runs/51899727066",
+                "https://github.com/byh-playground/pinmori/actions/runs/51261865606"
+            ]
         }
     ],
     "followUps": []

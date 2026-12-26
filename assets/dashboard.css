@@ -223,6 +223,70 @@ h2 > .icon {
     width: 20px;
     height: 20px;
 }
+#compliance {
+    display: flex;
+    align-items: center;
+    gap: 10px 20px;
+    padding: 12px 24px;
+    margin-bottom: 20px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: white;
+}
+#compliance h2 {
+    font-size: 16px;
+}
+#compliance button {
+    white-space: nowrap;
+    min-height: 32px;
+}
+#historyCount {
+    color: var(--purple);
+}
+#checkSummary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    flex: 1;
+    color: var(--muted);
+    font-size: 13px;
+}
+#checkSummary strong {
+    font-variant-numeric: tabular-nums;
+}
+#checkSummary span {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+}
+#compliance.hasViolation {
+    background: #fff7f5;
+    border-color: #f3c9c2;
+}
+.pass {
+    color: #117559;
+}
+.violation {
+    color: #af3028;
+}
+.unknown {
+    color: #905406;
+}
+@media (max-width: 720px) {
+    #compliance {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 8px;
+        padding: 10px 16px;
+        margin-bottom: 14px;
+    }
+    #checkSummary {
+        grid-column: 1 / -1;
+        gap: 4px 10px;
+    }
+    #showHistory {
+        grid-area: 1 / 2;
+    }
+}
 .columns {
     display: grid;
     grid-template-columns: minmax(0, 2.15fr) minmax(325px, 1fr);

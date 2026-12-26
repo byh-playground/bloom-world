@@ -6,7 +6,7 @@
         <title>프로젝트 대시보드 · BLOOM World</title>
         <meta
             name="description"
-            content="BLOOM의 관리 프로젝트와 공통 과제, 후속 작업을 확인하고 세계관 위키와 개발 자료를 엽니다."
+            content="BLOOM의 관리 프로젝트와 진행 과제, 상시 검사와 후속 작업을 확인하고 세계관 위키와 개발 자료를 엽니다."
         />
         <link rel="preload" as="image" href="./assets/sky.svg" />
         <link rel="icon" href="./assets/bloom.svg" />
@@ -58,7 +58,7 @@
                         <b id="total">–</b>
                     </button>
                     <button id="showWork">
-                        <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"></use></svg>공통 과제
+                        <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"></use></svg>진행 과제
                         <b id="workCount">–</b>
                     </button>
                     <button id="showNext">
@@ -66,6 +66,18 @@
                         <b id="nextCount">–</b>
                     </button>
                 </div>
+            </section>
+            <section id="compliance" aria-labelledby="checkTitle">
+                <h2 id="checkTitle">
+                    <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#tasks"></use></svg>상시 검사
+                </h2>
+                <div id="checkSummary" role="status">확인 중…</div>
+                <button id="showChecks" class="subtle" aria-haspopup="dialog" disabled>
+                    검사 상세<svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#right"></use></svg>
+                </button>
+                <button id="showHistory" class="subtle" aria-haspopup="dialog" disabled>
+                    과제 완료 이력 <b id="historyCount">–</b>
+                </button>
             </section>
             <noscript>대시보드의 프로젝트 목록은 자바스크립트를 켜면 볼 수 있습니다.</noscript>
             <div id="adminBar" hidden></div>
@@ -200,7 +212,7 @@
                 </aside>
             </div>
             <footer>
-                <span>BLOOM WORLD <small>v0.3.0</small></span
+                <span>BLOOM WORLD <small>v0.4.0</small></span
                 ><a href="https://github.com/byh-playground/bloom-world/blob/main/management/README.md"
                     >관리 기준 <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"></use></svg
                 ></a>

@@ -55,7 +55,7 @@ test('CLI는 빈 목록일 때 GitHub에 접속하지 않고, 설정이 없거�
     const dir = mkdtempSync(join(tmpdir(), 'bloom-selector-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     for (const folder of ['scripts', 'initiatives', 'reports']) mkdirSync(join(dir, folder));
-    for (const file of ['scripts/status.mjs', 'scripts/github.mjs', 'policy.mjs', 'index.html', 'policies.json']) {
+    for (const file of ['scripts/status.mjs', 'scripts/github.mjs', 'compliance.mjs', 'policy.mjs', 'index.html', 'policies.json']) {
         copyFileSync(new URL(file, root), join(dir, file));
     }
     function write(file, data) {
@@ -63,7 +63,7 @@ test('CLI는 빈 목록일 때 GitHub에 접속하지 않고, 설정이 없거�
     }
     write('projects.json', catalog);
     write('initiatives/index.json', {
-        initiatives: [{ id: 'relay', name: '릴레이', check: 'relay', scope: ['maintained', 'paused'] }],
+        initiatives: [], history: [], checks: [{ id: 'relay', name: '릴레이', check: 'relay', scope: ['maintained', 'paused'] }],
         followUps: [
             {
                 repo: 'paused',

@@ -9,7 +9,7 @@ on:
       - 'assets/**'
       - 'wiki/**'
       - 'playground/**'
-      - '.github/workflows/management.yml'
+      - '.github/workflows/*.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
           node --check assets/polling.js
           node --check admin/setup.mjs
           node admin/stage.mjs
-          node --test management/scripts/selector.test.mjs admin/flow.test.mjs admin/discover.test.mjs admin/polling.test.mjs admin/recovery.test.mjs
+          node --test management/scripts/*.test.mjs admin/flow.test.mjs admin/discover.test.mjs admin/polling.test.mjs admin/recovery.test.mjs
           if git ls-files management/reports | grep -vE '^management/reports/(README\.md|\.gitignore)$'; then
             echo 'Local reports must not be published.'
             exit 1
