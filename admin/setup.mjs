@@ -122,7 +122,7 @@ export async function startSetup(convert = exchange, publish = upload) {
                 name: 'BLOOM World Admin ' + randomBytes(4).toString('hex'),
                 url: 'https://byh-playground.github.io/bloom-world/',
                 public: false,
-                hook_attributes: { url: worker + '/webhook', active: true },
+                hook_attributes: { url: worker + '/webhooks/github', active: true },
                 callback_urls: [worker + '/callback'],
                 setup_url: worker + '/login',
                 redirect_url: origin + '/callback',

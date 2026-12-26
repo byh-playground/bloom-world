@@ -9,12 +9,14 @@ import {
     session,
     callback,
     installation,
+    ensureHook,
     verifyAdmin,
     signature,
     safeEqual,
     repository,
 } from './auth.mjs';
-import { management, webhook, registerNewGames } from './changes.mjs';
+import { recover } from './recovery.mjs';
+import { readResource, submit, webhook, registerNewGames } from './changes.mjs';
 const security = {
     'cache-control': 'private, no-store',
     'referrer-policy': 'same-origin',
@@ -48,15 +50,18 @@ async function handle(req, env, ctx) {
     try {
         required(host === origin || ['localhost', '127.0.0.1'].includes(new URL(req.url).hostname));
         if (path === '/health') return json({ ok: true, configured: ready(env) });
-        if (!ready(env))
-            return path.startsWith('/api/')
-                ? json({ error: 'GitHub App 설치를 완료하세요.' }, 503)
-                : html('GitHub App 연결이 필요합니다.', 503);
-        if (path === '/webhook' && post) {
+        if (!ready(env)) throw new Problem(503, 'GitHub App 연결이 필요합니다.');
+        if (path === '/webhooks/github' && post) {
             required(+req.headers.get('content-length') < 1500000, 413);
             const raw = await req.text();
             required(safeEqual('sha256=' + signature(env.WEBHOOK_SECRET, raw), req.headers.get('x-hub-signature-256')));
-            const body = JSON.parse(raw);
+            let body;
+            try {
+                body = JSON.parse(raw);
+            } catch {
+                throw new Problem(400, '잘못된 이벤트입니다.');
+            }
+            required(body && typeof body === 'object', 400);
             if (
                 req.headers.get('x-github-event') === 'workflow_run' &&
                 body.action === 'completed' &&
@@ -76,32 +81,55 @@ async function handle(req, env, ctx) {
         if (!user && path === '/') return redirect(origin + '/login');
         required(user, 401, '관리자 로그인이 필요합니다.');
         if (path.startsWith('/api/')) {
-            const allowed = post ? ['apply', 'finalize', 'logout'] : ['state', 'history', 'status', 'releases'];
-            const op = path.slice(5);
-            required(allowed.includes(op) && (post || req.method === 'GET'), 405);
-            let input = Object.fromEntries(new URL(req.url).searchParams);
-            if (post) {
-                required(
-                    req.headers.get('origin') === host &&
-                        req.headers.get('x-bloom-admin') === '1' &&
-                        req.headers.get('content-type')?.split(';')[0] === 'application/json',
-                );
-                if (op === 'logout') {
-                    logout(headers);
-                    return json({ ok: true });
-                }
-                const data = await req.text();
-                required(data.length <= 65536, 413);
-                try {
-                    input = JSON.parse(data);
-                } catch {
-                    throw new Problem(400, '잘못된 요청입니다.');
-                }
-                required(input && typeof input === 'object' && !Array.isArray(input), 400);
+            const reads = [
+                '/api/session',
+                '/api/projects',
+                '/api/lifecycle-policies',
+                '/api/initiatives',
+                '/api/deployments',
+                '/api/lifecycle-changes',
+            ];
+            const detail = /^\/api\/(?:projects\/[a-z0-9][a-z0-9_-]*|lifecycle-changes\/[1-9]\d*)$/.test(path);
+            required(reads.includes(path) || detail, 404, '등록되지 않은 API 경로입니다.');
+            const allowed =
+                path === '/api/session'
+                    ? ['GET', 'DELETE']
+                    : path === '/api/lifecycle-changes'
+                      ? ['GET', 'POST']
+                      : ['GET'];
+            if (!allowed.includes(req.method)) {
+                headers.set('allow', allowed.join(', '));
+                throw new Problem(405, '허용되지 않은 요청 방식입니다.');
             }
-            const token = await installation(env, post);
+            if (req.method === 'GET') {
+                const token = await installation(env, false);
+                await verifyAdmin(token, user);
+                return json(await readResource(path, new URL(req.url).searchParams, token, user));
+            }
+            required(req.headers.get('origin') === host && req.headers.get('x-bloom-admin') === '1');
+            if (req.method === 'DELETE') {
+                logout(headers);
+                return new Response(null, { status: 204, headers });
+            }
+            required(
+                req.headers.get('content-type')?.split(';')[0] === 'application/json',
+                415,
+                'JSON 요청이 필요합니다.',
+            );
+            const data = await req.text();
+            required(data.length <= 65536, 413);
+            let input;
+            try {
+                input = JSON.parse(data);
+            } catch {
+                throw new Problem(400, '잘못된 JSON 요청입니다.');
+            }
+            required(input && typeof input === 'object' && !Array.isArray(input), 400);
+            const token = await installation(env, true);
             await verifyAdmin(token, user);
-            return json(await management(op, input, token, user, env));
+            const change = await submit(input, req.headers.get('Idempotency-Key'), token, user, env);
+            headers.set('location', '/api/lifecycle-changes/' + change.id);
+            return json(change, 202);
         }
         required(
             req.method === 'GET' && (path === '/' || path.startsWith('/assets/') || path === '/management/policy.mjs'),
@@ -118,12 +146,31 @@ async function handle(req, env, ctx) {
     } catch (e) {
         const status = e instanceof Problem ? e.status : 500;
         const msg = e instanceof Problem ? e.message : '요청이 완료되지 않았습니다. 잠시 후 다시 시도하세요.';
-        return path.startsWith('/api/') ? json({ error: msg }, status) : html(msg, status);
+        if (path.startsWith('/api/') || path.startsWith('/webhooks/')) {
+            headers.set('content-type', 'application/problem+json');
+            const title =
+                {
+                    400: '잘못된 요청',
+                    401: '로그인 필요',
+                    403: '접근 거부',
+                    404: '리소스 없음',
+                    405: '메서드 오류',
+                    409: '변경 충돌',
+                    413: '본문 크기 초과',
+                    415: '형식 오류',
+                    502: 'GitHub 오류',
+                    503: '서비스 준비 중',
+                }[status] ?? '서버 오류';
+            return json({ type: 'about:blank', title, status, detail: msg, instance: path }, status);
+        }
+        return html(msg, status);
     }
 }
 export default {
     fetch: handle,
     scheduled(_event, env, ctx) {
-        if (ready(env)) ctx.waitUntil(registerNewGames(env));
+        if (!ready(env)) return;
+        if (_event.cron === '13 23 * * *') ctx.waitUntil(registerNewGames(env));
+        else ctx.waitUntil(ensureHook(env).then(() => recover(env)));
     },
 };

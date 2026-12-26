@@ -20,3 +20,11 @@
 - 앱이 만들어진 뒤 Worker로 전송하기 전에 창이 만료됐거나 터미널을 닫았다면 새 앱을 중복 생성하기 전에 조직 소유자가 기존 앱의 키와 설정 상태를 점검합니다. PEM, 웹훅 시크릿, OAuth 시크릿과 세션 서명 키는 저장소·관리 보고서·채팅·작업 로그에 붙이지 않습니다.
 
 [GitHub 공식 등록 절차](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest) · [Cloudflare Worker 비밀 관리](https://developers.cloudflare.com/workers/configuration/secrets/)
+
+## 웹훅과 누락 복구
+
+`/webhooks/github`는 서명한 workflow_run 완료 이벤트만 처리합니다. 변경 PR을 열기 전과 10분마다 기존 앱의 웹훅 URL과 JSON 형식을 확인합니다. 같은 Worker 출처의 설정만 갱신합니다. 저장소 권한을 확대하지 않습니다.
+
+복구 작업은 90초 이상 지난 미완료 변경 중 관리자 서명, 기준 브랜치, 대상 SHA, 성공한 관리 검사와 실행 회차가 일치하는 경우에만 GitHub의 원본 전송 기록을 찾아 재전송을 요청합니다. HTTP 수신 성공 후 내부 처리 실패도 포함합니다. 재전송은 같은 GUID당 최대 두 번이며 두 번째는 이전 전송 20분 후부터 가능합니다. 실제 병합은 다시 전달된 웹훅이 권한과 검사, 파일 범위 및 커밋을 확인한 뒤 수행합니다.
+
+GitHub 전송 기록이 없거나 재전송 한도를 넘겼다면 해당 PR의 관리 검사를 다시 실행해 새 완료 이벤트를 발행합니다. 기준이 바뀌면 이전 PR을 반영하지 않고 최신 설정에서 변경을 새로 검토합니다. 등록용 일일 예약 작업은 별도로 유지합니다.

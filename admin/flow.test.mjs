@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, createHmac, generateKeyPairSync } from 'node:crypto';
+import { randomUUID, createHash, createHmac, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { origin, repository } from './auth.mjs';
@@ -34,10 +34,10 @@ const initial = {
     ],
 };
 const edit = {
-    base: main,
-    edits: [
-        { id: 'demo', lifecycle: 'active' },
-        { id: 'tower', lifecycle: 'paused' },
+    baseRevision: main,
+    changes: [
+        { projectId: 'demo', lifecycle: 'active' },
+        { projectId: 'tower', lifecycle: 'paused' },
     ],
 };
 
@@ -80,6 +80,10 @@ function fixture(t) {
             }
             return json({ data, errors: db.apiErrors });
         }
+        if (path === '/app/hook/config') {
+            if (opts.method === 'PATCH') db.hook = b;
+            return json(db.hook ?? { url: origin + '/webhooks/github', content_type: 'json', insecure_ssl: '0' });
+        }
         if (path === '/user') return json(admin);
         if (!path) return json({ id: db.repo, permissions: { admin: db.admin } });
         if (path === '/installation') return json({ app_id: 7, id: 18, account: { login: 'byh-playground' } });
@@ -103,6 +107,14 @@ function fixture(t) {
         if (path.startsWith('/git/commits/'))
             return json(path.endsWith(db.base) ? { tree: { sha: 'tree' } } : db.commit);
         if (opts.method !== 'GET') db.writes.push([path, opts.method]);
+        if (path === '/app/hook/deliveries') return json([db.delivery]);
+        if (path === '/app/hook/deliveries/63')
+            return json({
+                ...db.delivery,
+                request: { payload: { action: 'completed', repository: db.pr.base.repo, workflow_run: db.run } },
+            });
+        if (path === '/app/hook/deliveries/63/attempts' && opts.method === 'POST')
+            return new Response(null, { status: 202 });
         if (path === '/git/trees') {
             db.tree = b.tree;
             db.next = JSON.parse(b.tree[0].content);
@@ -114,10 +126,10 @@ function fixture(t) {
         }
         if (path === '/git/refs' || opts.method === 'DELETE') return json({});
         if (path === '/pulls' && opts.method === 'POST') {
-            const repo = { full_name: repository };
+            const repo = { id: db.repo, full_name: repository };
             db.pr = {
                 body: b.body,
-                base: { ref: b.base },
+                base: { ref: b.base, sha: db.base, repo },
                 head: { ref: b.head, sha: db.commit.sha, repo },
                 number: 1,
                 changed_files: 1,
@@ -126,6 +138,8 @@ function fixture(t) {
                 state: 'open',
             };
             db.run = {
+                id: 10,
+                run_attempt: 1,
                 path: '.github/workflows/management.yml',
                 event: 'pull_request',
                 head_sha: db.commit.sha,
@@ -135,7 +149,14 @@ function fixture(t) {
             };
             return json(db.pr);
         }
-        if (path === '/pulls') return json([db.pr]);
+        if (path === '/pulls')
+            return json(
+                db.pr &&
+                    (!searchParams.has('head') || searchParams.get('head') === 'byh-playground:' + db.pr.head.ref) &&
+                    (searchParams.get('state') === 'all' || !db.pr.merged)
+                    ? [db.pr]
+                    : [],
+            );
         if (path === '/pulls/1') {
             const result = json(db.pr);
             if (db.mergeDuringRead) {
@@ -177,11 +198,18 @@ function fixture(t) {
         return json({}, 500);
     });
     t.after(() => assert.deepEqual(db.errors, []));
-    async function request(path, body, extra = {}) {
-        const headers = { cookie, origin, 'content-type': 'application/json', 'x-bloom-admin': '1', ...extra };
+    async function request(path, body, extra = {}, method = body ? 'POST' : 'GET') {
+        const headers = {
+            cookie,
+            origin,
+            'idempotency-key': randomUUID(),
+            'content-type': 'application/json',
+            'x-bloom-admin': '1',
+            ...extra,
+        };
         const waits = [];
         const res = await worker.fetch(
-            new Request(origin + path, { headers, method: body ? 'POST' : 'GET', body: body && JSON.stringify(body) }),
+            new Request(origin + path, { headers, method, body: body && JSON.stringify(body) }),
             env,
             { waitUntil: (p) => waits.push(p) },
         );
@@ -203,21 +231,29 @@ function fixture(t) {
             cookie = session.split(';')[0];
         }
     }
-    async function api(op, body, status = 200) {
+    async function api(op, body, status = body ? 202 : 200) {
         const response = await request('/api/' + op, body);
         const result = await response.json();
-        assert.equal(response.status, status, result.error);
+        assert.equal(response.status, status, result.detail);
         return result;
     }
-    return { db, request, login, api };
+    async function deliver(fields = {}, repo = repository) {
+        const body = { action: 'completed', repository: { full_name: repo }, workflow_run: { ...db.run, ...fields } };
+        const signature = createHmac('sha256', env.WEBHOOK_SECRET).update(JSON.stringify(body)).digest('hex');
+        return request('/webhooks/github', body, {
+            'x-github-event': 'workflow_run',
+            'x-hub-signature-256': 'sha256=' + signature,
+        });
+    }
+    return { db, request, login, api, deliver };
 }
 
 test('인증과 World 범위, 권한 회수, 교차 출처, 웹훅 서명 검사', async (t) => {
     const { db, request, api, login } = fixture(t);
-    await api('state', undefined, 401);
+    await api('projects', undefined, 401);
     assert.equal((await request('/callback?code=test&state=invalid')).status, 403);
     assert.equal(
-        (await request('/webhook', { action: 'completed' }, { 'x-hub-signature-256': 'invalid' })).status,
+        (await request('/webhooks/github', { action: 'completed' }, { 'x-hub-signature-256': 'invalid' })).status,
         403,
     );
     db.admin = false;
@@ -227,111 +263,185 @@ test('인증과 World 범위, 권한 회수, 교차 출처, 웹훅 서명 검사
     await login(403);
     db.repo--;
     await login();
-    assert.equal((await request('/api/apply', edit, { origin: 'https://example.org' })).status, 403);
-    assert.equal((await request('/api/apply', edit, { 'x-bloom-admin': '' })).status, 403);
+    assert.equal((await request('/api/lifecycle-changes', edit, { origin: 'https://example.org' })).status, 403);
+    assert.equal((await request('/api/lifecycle-changes', edit, { 'x-bloom-admin': '' })).status, 403);
     db.permission = 'read';
-    await api('apply', edit, 403);
+    await api('lifecycle-changes', edit, 403);
     assert.deepEqual(db.writes, []);
 });
-test('일괄 변경 → 검증 대기 → 서명된 성공 이벤트 → 이력으로 복원', async (t) => {
-    const { db, request, api, login } = fixture(t);
+test('프로젝트·정책·과제·세션 리소스와 메서드, 폐기 경로, 표준 오류', async (t) => {
+    const { api, request, login } = fixture(t);
     await login();
-    const { base, catalog, user } = await api('state');
-    assert.deepEqual({ base, catalog, user }, { base: main, catalog: initial, user: admin });
+    assert.deepEqual((await api('session')).user, admin);
+    const snapshot = await api('projects?include=policy,initiatives,session');
+    assert.deepEqual(snapshot, { revision: main, ...initial, user: admin, policy, initiatives: [], followUps: [] });
+    assert.deepEqual((await api('projects/demo')).project, initial.projects[0]);
+    assert.deepEqual((await api('lifecycle-policies')).policy, policy);
+    assert.deepEqual((await api('initiatives')).initiatives, []);
+    for (const endpoint of ['state', 'releases', 'apply', 'finalize', 'status', 'logout', 'history']) {
+        const response = await request('/api/' + endpoint);
+        assert.equal(response.status, 404);
+        assert.match(response.headers.get('content-type'), /application\/problem\+json/);
+        assert.equal((await response.json()).status, 404);
+    }
+    const wrong = await request('/api/lifecycle-changes/1', {});
+    assert.equal(wrong.status, 405);
+    assert.equal(wrong.headers.get('allow'), 'GET');
+    assert.equal((await request('/api/session', undefined, {}, 'DELETE')).status, 204);
+});
+test('GET 반복 조회와 브라우저 종료는 병합에 관여하지 않고 서명한 완료 이벤트만 반영한다', async (t) => {
+    const { api, request, login, db, deliver } = fixture(t);
+    await login();
+    const key = { 'idempotency-key': randomUUID() };
+    const r = await request('/api/lifecycle-changes', edit, key);
+    assert.equal(r.status, 202);
+    assert.equal(r.headers.get('location'), '/api/lifecycle-changes/1');
+    assert.equal((await r.json()).id, 1);
     assert.deepEqual(db.scope.repository_ids, [1402575619]);
-    assert.equal(db.scope.permissions.contents, 'read');
-    const { number } = await api('apply', edit);
     assert.equal(db.scope.permissions.contents, 'write');
     assert.deepEqual(
         db.tree.map((v) => v.path),
         [projectFile],
     );
     assert.deepEqual(
-        db.next.projects.slice(0, 2).map((v) => v.lifecycle),
+        db.next.projects.slice(0, 2).map((p) => p.lifecycle),
         ['active', 'paused'],
     );
-    assert.equal((await api('finalize', { number })).state, 'pending');
-    assert.deepEqual(db.catalog, initial);
-    Object.assign(db.run, { status: 'completed', conclusion: 'success' });
-    const payload = { action: 'completed', repository: { full_name: repository }, workflow_run: db.run };
-    const signature = createHmac('sha256', env.WEBHOOK_SECRET).update(JSON.stringify(payload)).digest('hex');
+    const before = db.writes.length;
+    assert.equal((await request('/api/lifecycle-changes', edit, key)).status, 202);
     assert.equal(
-        (
-            await request('/webhook', payload, {
-                'x-github-event': 'workflow_run',
-                'x-hub-signature-256': 'sha256=' + signature,
-            })
-        ).status,
-        200,
+        (await request('/api/lifecycle-changes', { ...edit, changes: edit.changes.slice(0, 1) }, key)).status,
+        409,
     );
+    assert.equal((await request('/api/lifecycle-changes', edit, { 'idempotency-key': '' })).status, 400);
+    assert.equal((await api('lifecycle-changes/1')).status, 'pending');
+    Object.assign(db.run, { status: 'completed', conclusion: 'success' });
+    for (let i = 0; i < 3; i++) assert.equal((await api('lifecycle-changes/1')).status, 'pending');
+    assert.equal(db.scope.permissions.contents, 'read');
+    assert.equal(db.writes.length, before);
+    assert.deepEqual(db.catalog, initial);
+    await deliver({}, 'other/repo');
+    await deliver({ head_sha: 'f'.repeat(40) });
+    await deliver({ run_attempt: 99 });
+    await deliver({ path: '.github/workflows/other.yml' });
+    assert.equal(db.mergedSha, undefined);
+    assert.equal((await deliver()).status, 200);
     assert.equal(db.mergedSha, db.commit.sha);
-    assert.equal((await api('finalize', { number })).state, 'merged');
-    const { entries } = await api('history');
-    assert.equal(entries[0].changes.length, 2);
+    await deliver();
+    assert.equal(db.history.length, 1);
+    assert.equal((await api('lifecycle-changes/1')).status, 'merged');
+    assert.equal((await request('/api/lifecycle-changes', edit, key)).status, 202);
+    const { entries } = await api('lifecycle-changes');
+    assert.equal(entries[0].changes[0].projectId, 'demo');
     assert.equal(entries[0].actor, admin.login);
-    await api('apply', { restore: entries[0].sha, base: db.base });
+    const restore = { restoreRevision: entries[0].sha, baseRevision: db.base };
+    await api('lifecycle-changes', restore);
     assert.deepEqual(db.next, initial);
     Object.assign(db.run, { status: 'completed', conclusion: 'success' });
-    assert.equal((await api('finalize', { number })).state, 'merged');
+    await deliver();
     assert.deepEqual(db.catalog, initial);
     assert.equal(db.history.length, 2);
-    await api('apply', { restore: entries[0].sha, base: db.base }, 409);
+    await api('lifecycle-changes', { ...restore, baseRevision: db.base }, 409);
 });
-test('기준 변경·대상 오류·CI 실패·PR 변경 시 병합 차단', async (t) => {
-    const { db, api, login } = fixture(t);
+
+test('기준 변경·권한 회수·CI 실패·파일 변조 시 자동 병합 차단', async (t) => {
+    const { db, api, login, deliver } = fixture(t);
     await login();
-    await api('apply', { ...edit, base: '0'.repeat(40) }, 409);
-    await api('apply', { base: main, edits: [{ id: 'foundation', lifecycle: 'active' }] }, 400);
+    await api('lifecycle-changes', { ...edit, baseRevision: '0'.repeat(40) }, 409);
+    await api(
+        'lifecycle-changes',
+        { baseRevision: main, changes: [{ projectId: 'foundation', lifecycle: 'active' }] },
+        400,
+    );
     assert.deepEqual(db.writes, []);
-    const { number } = await api('apply', edit);
+    await api('lifecycle-changes', edit);
     Object.assign(db.run, { status: 'completed', conclusion: 'failure' });
-    assert.equal((await api('finalize', { number })).state, 'failed');
+    assert.equal((await api('lifecycle-changes/1')).status, 'failed');
+    await deliver();
     db.run.conclusion = 'success';
     db.check = 'failure';
-    assert.equal((await api('finalize', { number })).state, 'failed');
+    await deliver();
     db.check = 'success';
-    db.base = '9'.repeat(40);
-    assert.equal((await api('finalize', { number })).state, 'conflict');
+    db.permission = 'read';
+    await assert.rejects(deliver());
+    db.permission = 'admin';
     db.pr.changed_files = 2;
-    await api('finalize', { number }, 403);
+    await assert.rejects(deliver());
+    db.pr.changed_files = 1;
+    db.base = '9'.repeat(40);
+    db.pr.base.sha = db.base;
+    assert.equal((await api('lifecycle-changes/1')).status, 'conflict');
+    await deliver();
     assert.equal(db.mergedSha, undefined);
+    db.pr.state = 'closed';
+    assert.equal((await api('lifecycle-changes/1')).status, 'closed');
 });
-
-test('브라우저가 PR 상태를 읽은 직후 웹훅이 병합해도 충돌로 오인하지 않는다', async (t) => {
-    const { db, api, login } = fixture(t);
-    await login();
-    const { number } = await api('apply', edit);
-    db.mergeDuringRead = true;
-    const before = db.writes.length;
-    assert.equal((await api('finalize', { number })).state, 'merged');
-    assert.equal(db.writes.length, before);
-});
-
 test('공개 게임 15종을 설치 인증으로 한 번에 조회하고 배포 SHA를 보존한다', async (t) => {
     const { db, login, api } = fixture(t);
     await login();
     db.catalog.projects = Array.from({ length: 15 }, (_, index) => ({ ...initial.projects[0], id: 'game-' + index }));
-    const edits = db.catalog.projects.map(({ id }) => ({ id, lifecycle: 'legacy' }));
-    const releases = await api('releases?ids=' + edits.map((e) => e.id).join(','));
+    const edits = db.catalog.projects.map(({ id }) => ({ projectId: id, lifecycle: 'legacy' }));
+    const { deployments } = await api('deployments?ids=' + edits.map((e) => e.projectId).join(','));
     assert.equal(db.queries, 1);
-    assert.equal(Object.keys(releases).length, 15);
-    await api('apply', { base: main, edits, releases });
+    assert.equal(Object.keys(deployments).length, 15);
+    await api('lifecycle-changes', { baseRevision: main, changes: edits, deployments });
     assert.equal(db.queries, 2);
     assert.ok(db.next.projects.every((p) => p.release.sha === main));
 });
 test('권한 거부·배포 실패·미리보기 후 커밋 변경 시 PR을 만들지 않는다', async (t) => {
     const { db, login, api } = fixture(t);
     await login();
-    const input = { base: main, edits: [{ id: 'tower', lifecycle: 'legacy' }] };
+    const input = { baseRevision: main, changes: [{ projectId: 'tower', lifecycle: 'legacy' }] };
     db.apiErrors = [{ type: 'FORBIDDEN', path: ['r0', 'deployments'] }];
-    await api('apply', input, 502);
+    await api('lifecycle-changes', input, 502);
     db.apiErrors = undefined;
     db.status = 'FAILURE';
-    await api('apply', input, 409);
+    await api('lifecycle-changes', input, 409);
     db.status = 'SUCCESS';
-    const releases = await api('releases?ids=tower');
+    const { deployments } = await api('deployments?ids=tower');
     db.sha = 'c'.repeat(40);
-    await api('apply', { ...input, releases }, 409);
-    await api('releases?ids=foundation', undefined, 400);
+    await api('lifecycle-changes', { ...input, deployments }, 409);
+    await api('deployments?ids=foundation', undefined, 400);
     assert.deepEqual(db.writes, []);
+});
+
+test('기존 웹훅 주소는 조회가 아닌 변경 요청 생성 시에만 마이그레이션한다', async (t) => {
+    const { db, login, api } = fixture(t);
+    db.hook = { url: origin + '/webhook', content_type: 'json', insecure_ssl: '0' };
+    await login();
+    await api('projects');
+    assert.equal(db.hook.url, origin + '/webhook');
+    await api('lifecycle-changes', edit);
+    assert.equal(db.hook.url, origin + '/webhooks/github');
+    assert.equal(db.hook.secret, env.WEBHOOK_SECRET);
+    assert.equal(db.hook.insecure_ssl, '0');
+});
+
+test('실패한 웹훅을 예약 검사에서 재전송한 뒤 서명된 이벤트가 돌아와야만 병합한다', async (t) => {
+    const { db, login, api, deliver } = fixture(t);
+    await login();
+    await api('lifecycle-changes', edit);
+    db.pr.created_at = new Date(Date.now() - 300000).toISOString();
+    const at = new Date(Date.now() - 240000).toISOString();
+    Object.assign(db.run, { status: 'completed', conclusion: 'success', updated_at: at });
+    db.delivery = {
+        event: 'workflow_run',
+        action: 'completed',
+        delivered_at: at,
+        id: 63,
+        guid: 'test-id',
+        repository_id: db.repo,
+        redelivery: false,
+        status_code: 503,
+    };
+    const requests = db.writes.length;
+    const jobs = [];
+    worker.scheduled({ cron: '*/10 * * * *' }, env, { waitUntil: (promise) => jobs.push(promise) });
+    await Promise.all(jobs);
+    assert.deepEqual(db.writes.slice(requests), [['/app/hook/deliveries/63/attempts', 'POST']]);
+    assert.equal(db.mergedSha, undefined);
+    await deliver();
+    await deliver();
+    assert.equal(db.history.length, 1);
+    assert.equal(db.mergedSha, db.pr.head.sha);
 });

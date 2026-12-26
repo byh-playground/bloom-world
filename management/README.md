@@ -10,6 +10,25 @@
 
 게임을 검색하고 한 개씩 등급을 바꾸거나 여러 항목에 같은 등급을 지정합니다. 적용 전 요약에서 영향을 확인하세요. 변경은 한 PR로 처리하며 World의 관리 검사가 성공해야 반영됩니다. 다른 변경이 먼저 병합되면 최신 설정을 다시 불러옵니다. 이력에서 선택한 변경을 되돌리면 새 검증 PR을 만듭니다. 이후 등급이 달라진 게임이 포함되면 덮어쓰지 않습니다. 이력 화면은 프로젝트 설정을 수정한 최근 100개 커밋 중 관리 도구가 만든 등급 변경을 표시합니다.
 
+## 관리자 HTTP API
+
+관리자 인증 후 같은 출처에서 호출합니다. 로그인과 콜백은 `/login`, `/callback`을 사용합니다. 응답 캐시는 허용하지 않습니다. 변경과 로그아웃에는 `X-Bloom-Admin: 1`과 같은 출처 검사가 적용됩니다.
+
+| 메서드와 경로 | 용도 |
+|---|---|
+| GET /api/session · DELETE /api/session | 로그인 사용자 조회 · 세션 종료(204) |
+| GET /api/projects · GET /api/projects/{id} | 목록과 상세 조회. 목록에 `?include=policy,initiatives,session`을 붙이면 대시보드 자료를 한 번에 읽습니다. |
+| GET /api/lifecycle-policies · GET /api/initiatives | 등급 정책과 공통 과제 조회 |
+| GET /api/deployments?ids=pinmori | 선택한 게임 배포 조회. 여러 저장소는 쉼표로 구분합니다. |
+| GET /api/lifecycle-changes | 반영된 변경 이력과 복원 기준 커밋 조회 |
+| POST /api/lifecycle-changes | 변경 또는 이력 복원 요청 생성 |
+| GET /api/lifecycle-changes/{id} | PR 번호로 pending, merged, closed, failed, conflict 조회 |
+| POST /webhooks/github | 서명한 GitHub workflow_run 완료 이벤트 수신 |
+
+변경 요청은 UUID로 만든 `Idempotency-Key`를 포함합니다. JSON 본문에는 `baseRevision`과 `changes` 배열(각 원소는 `projectId`와 `lifecycle`) 또는 `baseRevision`과 `restoreRevision`을 보냅니다. 레거시 전환 검토 결과는 `deployments`에 포함합니다. 202 응답의 `Location`과 본문의 `id`, `status`, `url`로 상태를 확인합니다. 동일 사용자의 동일 키와 본문은 기존 요청을 반환하며 내용이 바뀌면 409로 거부합니다. 오류는 `application/problem+json` 형식입니다.
+
+브라우저는 10초, 15초, 20초 후부터 30초 간격으로 GET만 수행합니다. 탭을 숨기면 중단하고 다시 표시하면 즉시 확인합니다. 요청별 3분 이후에는 수동으로 한 번씩 확인할 수 있습니다. 병합은 웹훅이 담당합니다. 검증에 실패하면 해당 PR의 검사 결과와 기준 커밋을 확인합니다.
+
 ## 공통 작업 범위
 
 대상은 [프로젝트 목록](projects.json)과 [정책](policies.json)을 [공통 선택기](policy.mjs)로 계산합니다. 최신 main에서 작업 시작 전과 병합 직전에 확인합니다. 기본 등급은 미분류입니다. 개별 지정 작업은 해당 요청에 한정합니다. 등급 변경은 게임 배포, 서버, 커뮤니티 등록, GitHub 저장소 보관을 변경하지 않습니다.
