@@ -1,25 +1,84 @@
 const { chromium } = require('playwright');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const NAME = process.env.SHOWCASE_GAME;
 const GAMES = new Set(['squish-born','yarn-mayhem','meow-tumble','bloom-digmori','bloom-sketch-town','budmori-io','rally-frontier']);
 if (!GAMES.has(NAME)) throw new Error('Invalid showcase game ' + NAME);
-const ROOT = path.resolve('game');
-const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
-const server = http.createServer((req,res)=>{
-  const pathname=new URL(req.url,'http://localhost').pathname;
-  let relative;
-  try { const decoded=decodeURIComponent(pathname); relative=decoded==='/'?'index.html':decoded.startsWith('/')?decoded.slice(1):decoded; }
-  catch {res.writeHead(400).end();return;}
-  const file=path.resolve(ROOT,relative);
-  if (!file.startsWith(ROOT+path.sep)) {res.writeHead(403).end();return;}
-  fs.readFile(file,(error,bytes)=>{
-    if(error){res.writeHead(error.code==='ENOENT'?404:500).end();return;}
-    res.writeHead(200,{'Content-Type':MIME[path.extname(file)]||'application/octet-stream'}).end(bytes);
-  });
-});
+const PAGES='https://byh-playground.github.io/';
+const URL_ROOT = PAGES + NAME + '/';
+const DIR=path.resolve(process.env.SHOWCASE_ARTIFACTS || 'showcase-artifacts');
+async function screenshot(page,viewport) {
+  fs.mkdirSync(DIR,{recursive:true});
+  try {await page.screenshot({path:path.join(DIR,NAME+'-'+viewport.width+'.png'),timeout:10000});}
+  catch(error){console.log('SCREENSHOT_UNAVAILABLE',NAME,error.message.slice(0,200));}
+}
+
+// Rally's public manifest has no #/showcase. Its battle preview lives inside
+// the Community hall. Open, close and resume the actual embedded game there.
+async function rally(page,viewport){
+ const response=await page.goto(PAGES+'bloom-community/?debug=1',{waitUntil:'domcontentloaded',timeout:90000});
+ assert.equal(response.status(),200);
+ const view=()=>page.evaluate(()=>JSON.parse(document.documentElement.dataset.renderStats));
+ const room=key=>page.waitForFunction(key=>{
+    const data=document.documentElement.dataset;
+    const state=JSON.parse(data.renderStats||'{}');
+    return data.scene==='village' && state.room===key && state.tick>0;
+ },key,{timeout:100000});
+ await room(null);
+ const building=(await view()).buildings.find(b=>b.id==='rally');
+ assert.ok(building,'Rally building is registered');
+ const {x,y}=building.screen;
+ assert.ok(x>=0&&x<=viewport.width&&y>=0&&y<=viewport.height,'Rally must be reachable');
+ await page.mouse.click(x,y);
+ await room('rally');
+ const game=page.locator('#game');
+ const standby=()=>page.locator('#game[hidden][data-bridge=standby] iframe').waitFor({state:'attached',timeout:90000});
+ await standby();
+ const clickPad=async id=>{
+   const pad=(await view()).pads.find(p=>p.id===id);
+   assert.ok(pad,'Missing hall pad '+id);
+   await page.mouse.click(pad.screen.x,pad.screen.y);
+   await page.locator('#game[data-action='+id+'][data-bridge=ready] iframe').waitFor({timeout:90000});
+ };
+ for(const action of ['open','resume']){
+   await clickPad('showcase');
+   const shell=game.frameLocator('iframe');
+   const frame=shell.locator('[data-community-showcase] iframe[data-live]');
+   await frame.waitFor({timeout:65000});
+   const demo=await (await frame.elementHandle()).contentFrame();
+   assert.equal(new URL(demo.url()).pathname,'/rally-frontier/');
+   assert.equal(new URL(demo.url()).searchParams.get('showcaseDemo'),'1');
+   await demo.waitForFunction(()=>document.documentElement.dataset.battlePreview==='playing'&&
+       !document.documentElement.dataset.showcasePaused&&
+       document.querySelector('#titleBattle canvas')?.width>0,{},{timeout:65000});
+   assert.ok(await shell.locator('[data-community-showcase] h2').innerText());
+   assert.ok(await shell.locator('[data-community-showcase] li').count()>0);
+   const close=page.locator('#panelClose');
+   for(const node of [frame,close]){
+     const box=await node.boundingBox();
+     assert.ok(box&&box.width>0&&box.height>0&&box.x>=-1&&box.y>=-1&&box.x+box.width<=viewport.width+1&&box.y+box.height<=viewport.height+1,'Visible preview and accessible controls');
+   }
+   if(action==='open')await screenshot(page,viewport);
+   await close.click();
+   await standby();
+   await demo.waitForFunction(()=>document.documentElement.dataset.showcasePaused==='1');
+   assert.equal((await view()).room,'rally');
+ }
+ // The current direct-play control is the AI pad. Verify a real match instead of a stale lobby class.
+ await clickPad('ai');
+ const match=game.frameLocator('iframe');
+ await match.locator('#gameScreen').waitFor();
+ await match.locator('#matchMenuBtnGame').click();
+ page.once('dialog',dialog=>dialog.accept());
+ await match.locator('#matchMenuSurrenderBtn').click();
+ await match.locator('#resultTitle').waitFor();
+ assert.equal((await match.locator('#resultTitle').innerText()).trim(),'패배');
+ await match.locator('#resultTitleBtn').click();
+ await room('rally');
+ await standby();
+ console.log('RALLY_PASS',viewport.width,'battle preview, pause, resume, AI match, return');
+}
 const probe = async page => page.evaluate(()=>{
   const overlay=document.getElementById('bloom-showcase'), frame=overlay?.querySelector('iframe'),win=frame?.contentWindow,doc=win?.document;
   let game={};
@@ -36,22 +95,10 @@ const probe = async page => page.evaluate(()=>{
     loading:doc?.getElementById('boot')?.textContent?.slice(0,150),game};
 });
 async function main(){
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader']});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.SHOWCASE_CHROME||undefined,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  try{
   for(const viewport of (NAME==='bloom-digmori'?[{width:1280,height:800}]:[{width:1280,height:800},{width:844,height:390}])){
-   const page=await browser.newPage({viewport});
-   if(NAME==='bloom-digmori'){
-     // The exact published compat physics engine, not a mock. CI otherwise stalls on large third-party CDN ESM downloads.
-     const rapierFile=path.resolve('node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs');
-     if(!fs.existsSync(rapierFile))throw new Error('Pinned Rapier module absent: '+rapierFile);
-     const physicsBytes=fs.readFileSync(rapierFile);
-     await page.route(/^https:\/\/(?:cdn\.jsdelivr\.net\/npm\/|unpkg\.com\/)@dimforge\/rapier3d-deterministic-compat@0\.21\.0\/dist\/rapier\.mjs(?:\?.*)?$/,async route=>{
-       console.log('PINNED_RAPIER_FROM_NPM',physicsBytes.length,route.request().url().slice(0,150));
-       await route.fulfill({status:200,contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'},body:physicsBytes});
-     });
-   }
-
+   const page=await browser.newPage({viewport,locale:'ko-KR',serviceWorkers:'block'});
    page.setDefaultTimeout(20000);
    const errors=[];
    page.on('pageerror',error=>{errors.push(error.message);console.log('PAGEERROR',error.stack||error.message);});
@@ -59,8 +106,15 @@ async function main(){
    page.on('requestfailed',req=>console.log('NETWORK',req.url().slice(0,145),req.failure()?.errorText));
    let DIAGNOSTIC_TIMER=null;
    try{
-    const result=await page.goto('http://127.0.0.1:'+server.address().port+'/#/showcase',{waitUntil:'domcontentloaded',timeout:40000});
+    if(NAME==='rally-frontier'){
+      await rally(page,viewport);
+      assert.deepEqual(errors,[],'No browser page errors');
+      console.log('SHOWCASE_PASS',NAME,viewport.width);
+      continue;
+    }
+    const result=await page.goto(URL_ROOT+'#/showcase',{waitUntil:'domcontentloaded',timeout:90000});
     assert.equal(result.status(),200);
+    await page.locator('meta[name=bloom-gamekit-release][content="1"]').waitFor({state:'attached'});
     await page.locator('#bloom-showcase:not([hidden])').waitFor({state:'visible',timeout:30000});
     await page.locator('#bloom-showcase iframe').waitFor({state:'attached',timeout:30000});
     if(NAME==='bloom-digmori'){
@@ -94,10 +148,10 @@ async function main(){
       if (gameName==='meow-tumble') return doc.querySelector('#app')?.dataset?.view==='play';
       if (gameName==='budmori-io') return doc.querySelector('#startScreen')?.hidden===true;
       if (gameName==='bloom-digmori') return doc.querySelector('#loading')?.hidden===true;
-      if (gameName==='rally-frontier') return doc.querySelector('#lobby')?.classList.contains('hidden')===true;
-      return !!doc.getElementById('field');
+      if (gameName==='bloom-sketch-town') return win.BloomSketchShowcase?.ready()===true && !!doc.getElementById('field');
+      throw Error('Missing game assertion: '+gameName);
     }, NAME, {timeout:90000,polling:500});
-    await page.waitForTimeout(1800);
+    await page.waitForFunction(()=>document.querySelector('#bloom-showcase [data-time]')?.textContent?.match(/^\s*[1-9]\d*\s*\//),null,{timeout:30000});
     const state=await probe(page);
     const layout=await page.evaluate(()=>{
       const host=document.querySelector('#bloom-showcase');
@@ -135,9 +189,7 @@ async function main(){
     if(NAME==='meow-tumble')assert.equal(state.game.bodyView,'play','Cat intro starts game');
     if(NAME==='budmori-io')assert.equal(state.game.startHidden,true,'Farm intro starts garden');
     if(NAME==='bloom-digmori')assert.equal(state.game.menuHidden,true,'Digmori intro starts world');
-    const dir=path.resolve('showcase-artifacts');fs.mkdirSync(dir,{recursive:true});
-    try {await page.screenshot({path:path.join(dir,NAME+'-'+viewport.width+'.png'),timeout:6000});}
-    catch(error){console.log('SCREENSHOT_UNAVAILABLE',NAME,error.message.slice(0,200));}
+    await screenshot(page,viewport);
     await page.locator('#bloom-showcase [data-action=close]').click({timeout:12000});
     assert.equal(await page.locator('#bloom-showcase').isHidden(),true);
     assert.equal(new URL(page.url()).hash,'','Closing cleans route');
@@ -145,6 +197,6 @@ async function main(){
     console.log('SHOWCASE_PASS',NAME,viewport.width);
    }finally{if(DIAGNOSTIC_TIMER)clearInterval(DIAGNOSTIC_TIMER);await page.close();}
   }
- }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+ }finally{await browser.close();}
 }
-main().catch(async error=>{console.error('SHOWCASE_FAIL',NAME,error.stack||error);process.exitCode=1;try{await new Promise(resolve=>server.close(resolve));}catch{}});
+main().catch(error=>{console.error('SHOWCASE_FAIL',NAME,error.stack||error);process.exitCode=1;});

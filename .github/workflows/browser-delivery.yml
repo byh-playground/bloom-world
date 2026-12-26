@@ -1,0 +1,30 @@
+name: Check catalog browser builds
+on:
+  pull_request:
+    paths: ['playground/index.html', '.github/workflows/browser-delivery.yml']
+  push:
+    branches: [main]
+    paths: ['playground/index.html', '.github/workflows/browser-delivery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read the same catalog used by Playground
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const entries = [...fs.readFileSync('playground/index.html','utf8').matchAll(/<script id="game-catalog" type="application\/json">([\s\S]*?)<\/script>/g)];
+          if (entries.length !== 1) throw Error('Expected one game catalog');
+          fs.writeFileSync('catalog.json', entries[0][1]);
+          NODE
+      - uses: byh-playground/bloom-reference/.github/actions/check-browser@b221b61eb340c7235685104811b702a48b7fa77e
+        with:
+          mode: catalog
+          file: catalog.json

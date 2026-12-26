@@ -21,16 +21,15 @@ jobs:
       matrix:
         game: [squish-born, yarn-mayhem, meow-tumble, bloom-digmori, bloom-sketch-town, budmori-io, rally-frontier]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: byh-playground/${{ matrix.game }}
-          ref: main
-          path: game
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 22
-      - run: npm install --no-save --ignore-scripts playwright@1.63.0 @dimforge/rapier3d-deterministic-compat@0.21.0
+          node-version: '26'
+          check-latest: true
+          package-manager-cache: false
+      - run: npm install --no-save --ignore-scripts playwright@1.63.0
       - run: npx playwright install --with-deps chromium
       - run: timeout 420s node playground/showcase-smoke.cjs
         env:

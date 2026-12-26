@@ -2,7 +2,11 @@
 
 BLOOM PLAYGROUND는 전시할 게임의 설명과 릴리즈 정보를 각 게임 저장소의 `bloom-game.json`에서 읽습니다. 이 문서는 그 파일의 **유일한 규격 원본**입니다. 게임 저장소의 작업자(사람이든 에이전트든)는 이 문서와 [`bloom-game.schema.json`](bloom-game.schema.json)만 보고 파일을 만들고 고칠 수 있어야 합니다.
 
-> 상태: 전시 중인 8개 게임이 모두 이 파일을 읽습니다(`GAMES` 항목의 `source:'manifest'`). 태그 조회에 GitHub API를 쓰지 않습니다.
+> 상태: 전시 목록은 `index.html`의 `game-catalog` JSON 배열입니다. 등록된 게임은 이 파일을 읽습니다. 태그 조회에 GitHub API를 쓰지 않습니다.
+
+## 등록 전에 확인할 배포 파일
+
+게임의 GitHub Pages에 공통 빌드 결과를 먼저 게시합니다. 등록 PR에서 BLOOM Reference의 검사가 목록의 실제 주소를 읽어 GameKit 로더, 진입 코드, 공용 청크와 각 파일의 무결성을 검증합니다. 원본만 게시한 게임은 이 검사를 통과하지 못합니다. 전시장은 저장해 둔 게임 설명을 사용할 때도 현재 `gamekit-release.json`의 로더와 진입 파일 선언을 확인합니다. 조회에 실패하면 해당 게임의 실행을 막고 재시도할 수 있습니다.
 
 ## 두 개의 파일, 하나의 규격
 
