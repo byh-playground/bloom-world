@@ -5,105 +5,126 @@
             "id": "bloom-soulmori",
             "title": "소울모리",
             "type": "game",
-            "lifecycle": "unclassified",
+            "lifecycle": "active",
             "published": true
         },
         {
             "id": "rally-frontier",
             "title": "쌀콩팡!",
             "type": "game",
-            "lifecycle": "unclassified",
+            "lifecycle": "active",
             "published": true
         },
         {
             "id": "pinmori",
             "title": "핀모리",
             "type": "game",
-            "lifecycle": "unclassified",
+            "lifecycle": "active",
             "published": true
         },
         {
             "id": "bloom-numori",
             "title": "넘모리",
             "type": "game",
-            "lifecycle": "unclassified",
+            "lifecycle": "paused",
             "published": true
         },
         {
             "id": "bloom-takraw",
             "title": "블룸 발배구",
             "type": "game",
-            "lifecycle": "unclassified",
+            "lifecycle": "paused",
             "published": true
         },
         {
             "id": "bloom-janggimori",
             "title": "장기모리",
             "type": "game",
-            "lifecycle": "unclassified",
+            "lifecycle": "paused",
             "published": true
         },
         {
             "id": "budmori-io",
             "title": "버드모리",
             "type": "game",
-            "lifecycle": "unclassified",
+            "lifecycle": "paused",
             "published": true
         },
         {
             "id": "bloom-digmori",
             "title": "디그모리",
             "type": "game",
-            "lifecycle": "unclassified",
-            "published": true
+            "lifecycle": "legacy",
+            "published": true,
+            "release": {
+                "sha": "cde23c63ea6294ec5fc433b2eaeddd3623fa425b"
+            }
         },
         {
             "id": "bloom-sketch-town",
             "title": "스케치 타운",
             "type": "game",
-            "lifecycle": "unclassified",
-            "published": true
+            "lifecycle": "legacy",
+            "published": true,
+            "release": {
+                "sha": "03d9715455ed42ae351b3cc585b9dcfe4f9e6499"
+            }
         },
         {
             "id": "meow-tumble",
             "title": "와르르냥",
             "type": "game",
-            "lifecycle": "unclassified",
-            "published": true
+            "lifecycle": "legacy",
+            "published": true,
+            "release": {
+                "sha": "319ae479be764c3460953eea3c55ec5f675d257e"
+            }
         },
         {
             "id": "squish-born",
             "title": "꾹꾹 디펜스",
             "type": "game",
-            "lifecycle": "unclassified",
-            "published": true
+            "lifecycle": "legacy",
+            "published": true,
+            "release": {
+                "sha": "ea04dc0f42e665dd52ec51a8ac8003798d12c768"
+            }
         },
         {
             "id": "yarn-mayhem",
             "title": "털실 대소동",
             "type": "game",
-            "lifecycle": "unclassified",
-            "published": true
+            "lifecycle": "legacy",
+            "published": true,
+            "release": {
+                "sha": "ccb28bd138187a5ea6d2155085dbaf4c772b30a7"
+            }
         },
         {
             "id": "bloom-bounko",
             "title": "바운코",
             "type": "game",
-            "lifecycle": "unclassified",
-            "published": true
+            "lifecycle": "legacy",
+            "published": true,
+            "release": {
+                "sha": "1b3ae645474721868d71ccd85f2cb64db5bcd960"
+            }
         },
         {
             "id": "bloom-pickaxe",
             "title": "곡갱이.io",
             "type": "game",
-            "lifecycle": "unclassified",
-            "published": true
+            "lifecycle": "legacy",
+            "published": true,
+            "release": {
+                "sha": "cf3214581175d4b50adcd69ef7990b194fae1917"
+            }
         },
         {
             "id": "bloom-duck-bowling",
             "title": "덕 볼링",
             "type": "game",
-            "lifecycle": "unclassified",
+            "lifecycle": "paused",
             "published": true
         },
         {
