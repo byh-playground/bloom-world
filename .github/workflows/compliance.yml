@@ -20,3 +20,5 @@ jobs:
           package-manager-cache: false
       - run: node management/scripts/status.mjs --check
       - run: node management/scripts/audit.mjs
+        env:
+          AUDIT_READ_TOKEN: ${{ github.token }}
