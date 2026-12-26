@@ -10,13 +10,6 @@
         />
         <link rel="preload" as="image" href="./assets/sky.svg" />
         <link rel="icon" href="./assets/bloom.svg" />
-        <script>
-            function openWikiSection() {
-                if (/^#s(?:10|[1-9])$/.test(location.hash)) location.replace('./wiki/' + location.hash);
-            }
-            openWikiSection();
-            window.addEventListener('hashchange', openWikiSection);
-        </script>
         <link rel="stylesheet" href="./assets/dashboard.css" />
         <script type="module" src="./assets/dashboard.js"></script>
     </head>
@@ -31,19 +24,22 @@
                         ><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#grid"></use></svg
                         >대시보드</a
                     >
-                    <a href="./wiki/"
+                    <a href="https://byh-playground.github.io/bloom-world/wiki/"
                         ><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#book"></use></svg>세계관
                         위키</a
                     >
-                    <a href="./management/"
+                    <a href="https://byh-playground.github.io/bloom-world/management/"
                         ><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#report"></use></svg>관리
                         보고서</a
                     >
                 </nav>
                 <div class="actions">
-                    <a class="github" href="https://github.com/byh-playground" aria-label="BLOOM GitHub 조직"
-                        ><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#git"></use></svg
-                        ><span>GitHub</span></a
+                    <a
+                        class="adminLink"
+                        id="adminLink"
+                        href="https://bloom-world-admin.byh-playground.workers.dev/login"
+                        ><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#tasks"></use></svg>관리
+                        모드</a
                     >
                     <a class="primary" href="https://byh-playground.github.io/bloom-community/"
                         ><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#game"></use></svg
@@ -58,8 +54,8 @@
                 <h1 id="heading">프로젝트 대시보드</h1>
                 <div class="stats">
                     <button id="showManaged">
-                        <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#folder"></use></svg>관리
-                        프로젝트 <b id="total">–</b>
+                        <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#folder"></use></svg>등록 게임
+                        <b id="total">–</b>
                     </button>
                     <button id="showWork">
                         <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"></use></svg>공통 과제
@@ -72,17 +68,19 @@
                 </div>
             </section>
             <noscript>대시보드의 프로젝트 목록은 자바스크립트를 켜면 볼 수 있습니다.</noscript>
+            <div id="adminBar" hidden></div>
+            <div id="status" role="status" aria-live="polite"></div>
             <div class="columns">
                 <section class="card list" id="projects" aria-labelledby="listTitle">
                     <div class="line">
-                        <h2 id="listTitle">관리 프로젝트</h2>
+                        <h2 id="listTitle">등록 게임</h2>
                         <button id="refresh" class="subtle" title="GitHub와 커뮤니티 정보 새로고침">
                             <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#refresh"></use></svg
                             >새로고침
                         </button>
                     </div>
                     <div class="controls">
-                        <div id="filters" role="group" aria-label="관리 등급"></div>
+                        <div id="kinds" role="group" aria-label="프로젝트 종류"></div>
                         <label class="search"
                             ><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#search"></use></svg
                             ><input
@@ -93,11 +91,23 @@
                                 autocomplete="off"
                         /></label>
                     </div>
+                    <div id="gamePolicies">
+                        <div id="filters" role="group" aria-label="관리 등급"></div>
+                        <p id="scopeNote"></p>
+                    </div>
+                    <div id="bulk" hidden></div>
                     <div id="notice" role="status"></div>
-                    <table>
+                    <table aria-labelledby="listTitle">
                         <thead>
                             <tr>
-                                <th>프로젝트</th>
+                                <th>
+                                    <input
+                                        hidden
+                                        id="selectAll"
+                                        type="checkbox"
+                                        aria-label="현재 표시된 게임 전체 선택"
+                                    />프로젝트
+                                </th>
                                 <th>관리 등급</th>
                                 <th>커뮤니티</th>
                                 <th>
@@ -116,20 +126,30 @@
                     <div id="empty" role="status">프로젝트를 불러오는 중…</div>
                     <div class="listFoot">
                         <span id="summary" aria-live="polite"></span
-                        ><a href="https://github.com/byh-playground/bloom-world/blob/main/management/projects.json"
-                            >관리 대상 설정
+                        ><a href="https://github.com/byh-playground/bloom-world/blob/main/management/policies.json"
+                            >운영 정책 원본
                             <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"></use></svg
                         ></a>
                     </div>
                 </section>
                 <aside>
+                    <section class="card" id="policyCard">
+                        <div class="line">
+                            <h2>
+                                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"></use></svg
+                                >자동 작업 대상
+                            </h2>
+                            <button id="showPolicy" class="subtle">등급별 기준</button>
+                        </div>
+                        <div id="coverage"></div>
+                    </section>
                     <section class="card next" id="follow" aria-labelledby="nextTitle">
                         <div class="line">
                             <h2 id="nextTitle">
                                 <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#flag"></use></svg
                                 >후속 작업 <span id="badge"></span>
                             </h2>
-                            <a class="subtle" href="./management/#tasks"
+                            <a class="subtle" href="https://byh-playground.github.io/bloom-world/management/#tasks"
                                 >전체 보기
                                 <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#right"></use></svg
                             ></a>
@@ -141,7 +161,7 @@
                             <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#book"></use></svg>자료
                             바로가기
                         </h2>
-                        <a href="./wiki/"
+                        <a href="https://byh-playground.github.io/bloom-world/wiki/"
                             ><span class="tile book"
                                 ><svg class="icon" aria-hidden="true">
                                     <use href="./assets/icons.svg#book"></use></svg></span
@@ -180,12 +200,13 @@
                 </aside>
             </div>
             <footer>
-                <span>BLOOM WORLD <small>v0.1.1</small></span
+                <span>BLOOM WORLD <small>v0.2.0</small></span
                 ><a href="https://github.com/byh-playground/bloom-world/blob/main/management/README.md"
                     >관리 기준 <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"></use></svg
                 ></a>
             </footer>
         </main>
+        <div id="draft" hidden></div>
         <dialog id="detail" aria-labelledby="modalTitle">
             <button id="close" aria-label="닫기">
                 <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#cross"></use></svg>

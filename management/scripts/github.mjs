@@ -21,8 +21,7 @@ function query(organization, text, cursor) {
     if (result.error) throw result.error;
     // GraphQL can include useful partial data even on an error exit.
     const response = result.stdout && JSON.parse(result.stdout);
-    if (!response?.data)
-        throw Error(response?.errors?.[0]?.message || result.stderr.trim() || 'GitHub 조회 실패');
+    if (!response?.data) throw Error(response?.errors?.[0]?.message || result.stderr.trim() || 'GitHub 조회 실패');
     return response;
 }
 
@@ -42,9 +41,7 @@ function inspectWorkflow(tree) {
                 /^\s*check-latest:\s*true\s*(?:#.*)?$/m.test(step),
         );
     const relay = files.some((file) =>
-        /^\s*uses:\s*['"]?byh-playground\/bloom-reference\/\.github\/workflows\/game-worker\.yml@\S+/m.test(
-            file,
-        ),
+        /^\s*uses:\s*['"]?byh-playground\/bloom-reference\/\.github\/workflows\/game-worker\.yml@\S+/m.test(file),
     );
     return { node26: current ? '설정됨' : '확인 필요', relay: relay ? '연결됨' : '확인 필요' };
 }
@@ -65,13 +62,7 @@ function summarize(organization, id, repo) {
             ci: branch?.target.statusCheckRollup?.state || 'NONE',
             prs,
             prCount: repo?.pullRequests?.totalCount ?? null,
-            note: !repo
-                ? '조회 불가'
-                : repo.isArchived
-                  ? '보관됨'
-                  : !branch
-                    ? '기본 브랜치 없음'
-                    : '',
+            note: !repo ? '조회 불가' : repo.isArchived ? '보관됨' : !branch ? '기본 브랜치 없음' : '',
         },
         checks: inspectWorkflow(repo?.workflows),
     };
@@ -80,22 +71,24 @@ function summarize(organization, id, repo) {
 export function inspectRepositories(organization, targets, all) {
     const repos = new Map();
     const warnings = [];
-    const selections = targets.map(
-        (name, i) => `r${i}: repository(owner:$org,name:${JSON.stringify(name)}) { ...managed }`,
-    );
-    const result = query(
-        organization,
-        `
-        query($org:String!) { ${selections.join('\n')} }
-        fragment managed on Repository {
-            ${fields}
-            workflows: object(expression:"HEAD:.github/workflows") {
-                ... on Tree { entries { name object { ... on Blob { text isTruncated } } } }
-            }
-        }`,
-    );
-    for (const error of result.errors ?? []) warnings.push(error.message);
-    targets.forEach((id, i) => repos.set(id, summarize(organization, id, result.data['r' + i])));
+    if (targets.length) {
+        const selections = targets.map(
+            (name, i) => `r${i}: repository(owner:$org,name:${JSON.stringify(name)}) { ...managed }`,
+        );
+        const result = query(
+            organization,
+            `
+            query($org:String!) { ${selections.join('\n')} }
+            fragment managed on Repository {
+                ${fields}
+                workflows: object(expression:"HEAD:.github/workflows") {
+                    ... on Tree { entries { name object { ... on Blob { text isTruncated } } } }
+                }
+            }`,
+        );
+        for (const error of result.errors ?? []) warnings.push(error.message);
+        targets.forEach((id, i) => repos.set(id, summarize(organization, id, result.data['r' + i])));
+    }
     if (all) {
         try {
             let cursor;
@@ -122,7 +115,7 @@ export function inspectRepositories(organization, targets, all) {
                 cursor = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
             } while (cursor);
         } catch (error) {
-            warnings.push('관찰 목록 일부 또는 전체를 조회하지 못했습니다. ' + error.message);
+            warnings.push('조직 목록 일부 또는 전체를 조회하지 못했습니다. ' + error.message);
         }
     }
     return { repos, warnings };

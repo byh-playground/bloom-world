@@ -1,0 +1,6 @@
+.site/
+.wrangler/
+.dev.vars*
+.env*
+*.pem
+node_modules/

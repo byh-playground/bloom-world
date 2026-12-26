@@ -1,0 +1,276 @@
+import { discover } from './discover.mjs';
+import { Buffer } from 'node:buffer';
+import { randomUUID } from 'node:crypto';
+import { validate, plan } from '../management/policy.mjs';
+import { api, required, repository, signature, safeEqual, installation, verifyAdmin, Problem } from './auth.mjs';
+const root = '/repos/' + repository,
+    file = 'management/projects.json',
+    prefix = 'codex/world-grade-';
+const hash = /^[a-f0-9]{40}$/;
+const head = async (token) => (await api(token, root + '/git/ref/heads/main')).object.sha;
+const call = (token, path, method, body) => api(token, root + path, method, body);
+async function read(token, path, ref) {
+    const data = await call(token, '/contents/' + path + '?ref=' + ref);
+    return JSON.parse(Buffer.from(data.content, 'base64').toString());
+}
+async function snapshot(token) {
+    const base = await head(token);
+    required(hash.test(base), 502);
+    const [catalog, policy, work] = await Promise.all(
+        [file, 'management/policies.json', 'management/initiatives/index.json'].map((p) => read(token, p, base)),
+    );
+    validate(catalog, policy);
+    return { base, catalog, policy, work };
+}
+const record = 'World-Lifecycle: ';
+async function history(token) {
+    const entries = [];
+    const commits = await call(token, '/commits?sha=main&per_page=100&path=' + file);
+    for (const commit of commits) {
+        const line = commit.commit.message.split('\n').find((l) => l.startsWith(record));
+        if (!line) continue;
+        let meta;
+        try {
+            meta = JSON.parse(Buffer.from(line.slice(record.length), 'base64url').toString());
+        } catch {
+            continue;
+        }
+        const { changes, user } = meta;
+        if (!Array.isArray(changes) || !changes.length || !user?.login) continue;
+        entries.push({
+            sha: commit.sha,
+            at: commit.commit.committer.date,
+            actor: user.login,
+            url: commit.html_url,
+            changes,
+        });
+    }
+    return entries;
+}
+async function publicVersion(repo) {
+    const endpoint = 'https://api.github.com/repos/byh-playground/' + repo + '/deployments';
+    async function get(path) {
+        const res = await fetch(endpoint + path, {
+            headers: { 'user-agent': 'bloom-world-admin', accept: 'application/vnd.github+json' },
+            redirect: 'error',
+        });
+        required(res.ok, 502, '공개 배포를 조회할 수 없습니다. 잠시 후 다시 시도하세요.');
+        return res.json();
+    }
+    const [deployment] = await get('?environment=github-pages&per_page=1');
+    required(
+        deployment && hash.test(deployment.sha) && Number.isSafeInteger(deployment.id),
+        409,
+        '보존할 공개 배포를 확인할 수 없습니다.',
+    );
+    const [status] = await get('/' + deployment.id + '/statuses?per_page=1');
+    required(status?.state === 'success', 409, '배포 중이거나 실패한 게임은 완료 후 보존하세요.');
+    return { sha: deployment.sha };
+}
+async function apply(input, token, user, env) {
+    const { catalog, base, policy } = await snapshot(token);
+    required(input.base === base, 409, '다른 변경이 먼저 반영됐습니다. 새로고침 후 다시 선택하세요.');
+    let edits = input.edits,
+        undo;
+    if (input.restore !== undefined) {
+        required(!edits && hash.test(input.restore), 400);
+        const entry = (await history(token)).find((item) => item.sha === input.restore);
+        required(entry, 404, '복원할 이력이 없습니다.');
+        undo = entry.changes;
+        edits = entry.changes.map((change) => {
+            required(
+                catalog.projects.find((p) => p.id === change.id)?.lifecycle === change.lifecycle,
+                409,
+                '이후 등급이 변경돼 복원할 수 없습니다.',
+            );
+            return { id: change.id, lifecycle: change.from };
+        });
+    }
+    let changes;
+    try {
+        changes = plan(catalog, policy, edits, { restore: !!input.restore });
+    } catch {
+        throw new Problem(400, '올바른 게임과 변경할 등급을 선택하세요.');
+    }
+    const queue = changes.slice();
+    async function prepare() {
+        while (queue.length) {
+            const change = queue.shift();
+            const p = catalog.projects.find((row) => row.id === change.id);
+            change.before = { release: p.release ?? null, reviewRequired: p.reviewRequired ?? null };
+            p.lifecycle = change.lifecycle;
+            if (undo) {
+                const previous = undo.find((item) => item.id === change.id).before;
+                required(previous, 409, '이력에 복원 정보가 없습니다.');
+                for (const key of ['release', 'reviewRequired']) {
+                    if (previous[key] === null) delete p[key];
+                    else p[key] = previous[key];
+                }
+                continue;
+            }
+            if (p.lifecycle === 'legacy' && p.published) p.release = await publicVersion(p.id);
+            if (['paused', 'legacy'].includes(p.lifecycle)) delete p.reviewRequired;
+            if (['paused', 'legacy'].includes(change.from) && ['active', 'maintained'].includes(p.lifecycle))
+                p.reviewRequired = true;
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, changes.length) }, prepare));
+    validate(catalog, policy);
+    return createChange(token, env, catalog, base, user, changes, !!input.restore, policy);
+}
+async function createChange(token, env, catalog, base, user, changes, restore, policy, added = []) {
+    const title =
+        '[build] 월드 프로젝트 ' +
+        (restore ? '등급 복원' : changes.length ? '등급 변경' : '신규 게임 등록') +
+        ' ' +
+        (changes.length || added.length) +
+        '건';
+    const branch = prefix + randomUUID();
+    const parent = await call(token, '/git/commits/' + base);
+    const tree = await call(token, '/git/trees', 'POST', {
+        base_tree: parent.tree.sha,
+        tree: [{ path: file, mode: '100644', type: 'blob', content: JSON.stringify(catalog, null, 4) + '\n' }],
+    });
+    const meta = Buffer.from(JSON.stringify({ user, changes })).toString('base64url');
+    const commit = await call(token, '/git/commits', 'POST', {
+        message: title + '\n\n' + record + meta,
+        tree: tree.sha,
+        parents: [base],
+    });
+    required((await head(token)) === base, 409, '변경 기준이 오래되었습니다.');
+    const proof = signature(env.SESSION_SECRET, [branch, base, commit.sha, meta].join(':'));
+    const summary = !changes.length
+        ? '미분류 등록 · ' + added.map((game) => game.id).join(', ')
+        : changes.map((c) => '- ' + c.id + ' · ' + policy[c.from].label + ' → ' + policy[c.lifecycle].label).join('\n');
+    await call(token, '/git/refs', 'POST', { ref: 'refs/heads/' + branch, sha: commit.sha });
+    const pr = await call(token, '/pulls', 'POST', {
+        base: 'main',
+        head: branch,
+        title,
+        body:
+            '월드 관리자가 요청한 등급 변경입니다. CI 확인 후 자동 반영합니다.\n\n' +
+            summary +
+            '\n\n<!-- world-grade ' +
+            base +
+            ' ' +
+            proof +
+            ' -->',
+    });
+    return { number: pr.number, url: pr.html_url };
+}
+async function finish(number, token, env, merge) {
+    required(Number.isSafeInteger(number) && number > 0, 400);
+    const pr = await call(token, '/pulls/' + number);
+    const branch = pr.head.ref,
+        sha = pr.head.sha;
+    const info = (state, message) => ({ state, url: pr.html_url, message });
+    required(pr.base.ref === 'main' && pr.head.repo?.full_name === repository && branch.startsWith(prefix));
+    if (pr.merged) return info('merged');
+    if (pr.state !== 'open') return info('closed');
+    const proof = pr.body?.match(/<!-- world-grade ([a-f0-9]{40}) ([a-f0-9]{64}) -->/);
+    required(proof && pr.changed_files === 1 && pr.commits === 1 && hash.test(sha));
+    const commit = await call(token, '/git/commits/' + sha);
+    const meta = commit.message.split(record)[1]?.trim();
+    required(meta && safeEqual(proof[2], signature(env.SESSION_SECRET, [branch, proof[1], sha, meta].join(':'))));
+    const { user } = JSON.parse(Buffer.from(meta, 'base64url').toString());
+    if (!user.discovery) await verifyAdmin(token, user);
+    if ((await head(token)) !== proof[1]) return info('conflict', '기준이 바뀌었습니다. 최신 상태를 확인하세요.');
+    const checks = await call(
+        token,
+        '/actions/workflows/management.yml/runs?event=pull_request&head_sha=' + sha + '&per_page=10',
+    );
+    const run = checks.workflow_runs.find(
+        (item) =>
+            item.head_sha === sha && item.head_branch === branch && item.head_repository?.full_name === repository,
+    );
+    if (!run || run.status !== 'completed') return info('pending');
+    if (run.conclusion !== 'success') return info('failed', '관리 설정 검사가 통과하지 않았습니다.');
+    if (!merge) return info('pending');
+    const files = await call(token, '/pulls/' + number + '/files');
+    required(files.length === 1 && files[0].filename === file && files[0].status === 'modified');
+    const ci = await call(token, '/commits/' + sha + '/check-runs?per_page=100');
+    if (ci.total_count > ci.check_runs.length || ci.check_runs.some((c) => c.status !== 'completed'))
+        return info('pending');
+    if (ci.check_runs.some((c) => !['success', 'skipped', 'neutral'].includes(c.conclusion)))
+        return info('failed', '검사를 확인하세요.');
+    if (
+        !ci.check_runs.some(
+            (c) => c.name === 'validate' && c.conclusion === 'success' && c.app?.slug === 'github-actions',
+        )
+    )
+        return info('pending');
+    if ((await head(token)) !== proof[1]) return info('conflict');
+    try {
+        const result = await call(token, '/pulls/' + number + '/merge', 'PUT', {
+            sha,
+            merge_method: 'squash',
+            commit_title: commit.message.split('\n')[0] + ' (#' + number + ')',
+            commit_message: record + meta,
+        });
+        if (!result.merged) return info('pending');
+    } catch (error) {
+        if (error.status !== 409) throw error;
+        return info((await call(token, '/pulls/' + number)).merged ? 'merged' : 'conflict');
+    }
+    // A successful merge is durable even if the repository already removed the branch.
+    try {
+        await call(token, '/git/refs/heads/' + branch, 'DELETE');
+    } catch {}
+    return info('merged');
+}
+export async function management(op, input, token, user, env) {
+    switch (op) {
+        case 'state':
+            return { ...(await snapshot(token)), user };
+        case 'history':
+            return { entries: await history(token) };
+        case 'apply':
+            return apply(input, token, user, env);
+        case 'status':
+        case 'finalize':
+            return finish(Number(input.number), token, env, op === 'finalize');
+        default:
+            throw new Problem(400, '잘못된 작업입니다.');
+    }
+}
+export async function webhook(env, run) {
+    if (
+        run.event !== 'pull_request' ||
+        !run.head_branch?.startsWith(prefix) ||
+        run.head_repository?.full_name !== repository
+    )
+        return;
+    const token = await installation(env, true);
+    const branches = await call(
+        token,
+        '/pulls?base=main&state=open&head=' + encodeURIComponent('byh-playground:' + run.head_branch),
+    );
+    const pr = branches.find((p) => p.head.sha === run.head_sha);
+    if (!pr) return;
+    for (const ms of [0, 1800, 4000]) {
+        if (ms) await new Promise((r) => setTimeout(r, ms));
+        if ((await finish(pr.number, token, env, true)).state !== 'pending') return;
+    }
+}
+
+// Discovery is metadata-only. New games can never select a development grade.
+export async function registerNewGames(env) {
+    const token = await installation(env, true);
+    const { base, catalog, policy } = await snapshot(token);
+    const added = await discover(catalog);
+    if (!added.length) return;
+    const pending = await call(token, '/pulls?state=open&base=main&per_page=100');
+    if (
+        pending.some(
+            (pr) =>
+                pr.head.ref.startsWith(prefix) &&
+                pr.title.includes('신규 게임 등록') &&
+                pr.base.sha === base &&
+                pr.head.repo?.full_name === repository,
+        )
+    )
+        return;
+    catalog.projects.push(...added);
+    validate(catalog, policy);
+    return createChange(token, env, catalog, base, { discovery: true, login: 'World' }, [], false, policy, added);
+}

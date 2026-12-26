@@ -1,54 +1,33 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { classify, managed, scope, select, validate } from '../policy.mjs';
 import { inspectRepositories } from './github.mjs';
 
-const read = (path) =>
-    readFileSync(new URL('../' + path, import.meta.url), 'utf8').replace(/^\uFEFF/, '');
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8').replace(/^\uFEFF/, '');
 const { values } = parseArgs({
     options: {
         targets: { type: 'boolean' },
         check: { type: 'boolean' },
         all: { type: 'boolean' },
         initiative: { type: 'string' },
+        operation: { type: 'string' },
+        repo: { type: 'string', multiple: true },
     },
 });
-if (values.all && (values.targets || values.initiative !== undefined || values.check)) {
-    throw Error('--all은 관찰 저장소까지 조회하는 단독 옵션입니다.');
+if ((values.all || values.check) && Object.keys(values).length !== 1) {
+    throw Error('--all과 --check는 각각 단독으로만 사용할 수 있습니다.');
 }
-if (values.check && (values.targets || values.initiative !== undefined)) {
-    throw Error('--check는 설정만 검사하는 단독 옵션입니다.');
+if (!values.targets && (values.operation !== undefined || values.repo !== undefined)) {
+    throw Error('--operation과 --repo는 --targets가 필요합니다.');
 }
+if (values.operation === 'report') throw Error('보고서는 --targets 없이 실행하세요.');
 
-const { organization, groups } = JSON.parse(read('projects.json'));
+const policy = JSON.parse(read('policies.json'));
+const catalog = validate(JSON.parse(read('projects.json')), policy);
+const { organization } = catalog;
 const config = JSON.parse(read('initiatives/index.json'));
-const registry = new Map();
+const registry = new Map(catalog.projects.map((project) => [project.id, project]));
 const named = (value) => typeof value === 'string' && value.trim() !== '';
-if (!/^[a-z0-9-]+$/.test(organization) || !named(organization) || !Array.isArray(groups)) {
-    throw Error('조직과 관리 그룹을 확인하세요.');
-}
-for (const { name, repos } of groups) {
-    if (
-        !['주력', '상시', '최근'].includes(name) ||
-        !repos ||
-        typeof repos !== 'object' ||
-        Array.isArray(repos)
-    ) {
-        throw Error(
-            '관리 그룹은 주력·상시·최근 이름과 저장소 목록이 필요합니다. 관찰은 자동 분류합니다.',
-        );
-    }
-    for (const [id, title] of Object.entries(repos)) {
-        if (!/^[a-z0-9][a-z0-9._-]*$/.test(id) || !named(title))
-            throw Error('잘못된 저장소: ' + id);
-        if (registry.has(id)) throw Error('중복 저장소: ' + id);
-        registry.set(id, { group: name, title });
-    }
-}
-if (!registry.size) throw Error('관리 대상이 없습니다.');
-
-function applies(scope, id) {
-    return registry.has(id) && (scope === 'managed' || scope.includes(id));
-}
 const byId = new Map();
 for (const initiative of config.initiatives) {
     const { id, name, check, scope } = initiative;
@@ -67,16 +46,18 @@ for (const initiative of config.initiatives) {
     byId.set(id, initiative);
 }
 const selected = byId.get(values.initiative);
-if (values.initiative !== undefined && !selected)
-    throw Error('알 수 없는 과제: ' + values.initiative);
+if (values.initiative !== undefined && !selected) throw Error('알 수 없는 과제: ' + values.initiative);
 const initiatives = selected ? [selected] : config.initiatives;
-const targets = [...registry.keys()].filter((id) => !selected || applies(selected.scope, id));
+const targets = select(catalog, policy, {
+    operation: values.targets ? (values.operation ?? 'update') : 'report',
+    repos: values.repo,
+}).filter((id) => !selected || scope(selected, registry.get(id)));
 const followUps = (config.followUps ?? []).filter((item) => {
-    if (!registry.has(item.repo)) return false;
+    if (!registry.has(item.repo)) throw Error('미등록 후속 작업 저장소: ' + item.repo);
     const initiative = byId.get(item.initiative);
     if (
         !initiative ||
-        !applies(initiative.scope, item.repo) ||
+        (initiative.scope !== 'managed' && !initiative.scope.includes(item.repo)) ||
         !named(item.summary) ||
         !named(item.next)
     ) {
@@ -95,14 +76,14 @@ const followUps = (config.followUps ?? []).filter((item) => {
     ) {
         throw Error('해당 GitHub 저장소의 근거 링크가 필요합니다: ' + item.repo);
     }
-    return !selected || selected === initiative;
+    return (values.all || targets.includes(item.repo)) && (!selected || selected === initiative);
 });
 
 if (values.targets) {
-    console.log(targets.join('\n'));
+    if (targets.length) console.log(targets.join('\n'));
 } else if (values.check) {
     console.log(
-        `설정 확인 완료 · 관리 ${targets.length}개 · 과제 ${initiatives.length}개 · 후속 ${followUps.length}건`,
+        `설정 확인 완료 · 등록 ${registry.size}개 · 관리 ${targets.length}개 · 과제 ${initiatives.length}개 · 후속 ${followUps.length}건`,
     );
 } else {
     const marker = '<script id="snapshot" type="application/json"></script>';
@@ -114,12 +95,10 @@ if (values.targets) {
         return {
             id,
             title: entry?.title ?? id,
-            group: entry?.group ?? '관찰',
-            managed: !!entry,
+            group: entry ? classify(entry, policy) : '미등록',
+            managed: !!entry && managed(entry),
             ...repo.summary,
-            results: initiatives.map(({ scope, check }) =>
-                applies(scope, id) ? repo.checks[check] : '범위 밖',
-            ),
+            results: initiatives.map((task) => (entry && scope(task, entry) ? repo.checks[task.check] : '범위 밖')),
         };
     });
     const columns = initiatives.map((item) => item.name);
@@ -133,14 +112,10 @@ if (values.targets) {
         warnings,
     };
     const embedded = JSON.stringify(report).replaceAll('<', '\\u003c');
-    const html = template.replace('href="../assets/bloom.svg"', 'href="../../assets/bloom.svg"').replace(
-        marker,
-        () => `<script id="snapshot" type="application/json">${embedded}</script>`,
-    );
-    writeFileSync(
-        new URL('../reports/latest.json', import.meta.url),
-        JSON.stringify(report, null, 2) + '\n',
-    );
+    const html = template
+        .replace('href="../assets/bloom.svg"', 'href="../../assets/bloom.svg"')
+        .replace(marker, () => `<script id="snapshot" type="application/json">${embedded}</script>`);
+    writeFileSync(new URL('../reports/latest.json', import.meta.url), JSON.stringify(report, null, 2) + '\n');
     writeFileSync(new URL('../reports/latest.html', import.meta.url), html);
     console.table(
         rows.map((row) => ({
@@ -153,7 +128,7 @@ if (values.targets) {
     );
     for (const warning of warnings) console.warn(warning);
     console.log(
-        `관리 ${targets.length}개 · 관찰 ${rows.length - targets.length}개 · 후속 ${followUps.length}건 · management/reports/latest.html`,
+        `관리 ${targets.length}개 · 기본 제외 ${rows.length - targets.length}개 · 후속 ${followUps.length}건 · management/reports/latest.html`,
     );
     if (rows.some((row) => row.managed && row.note === '조회 불가')) process.exitCode = 1;
 }
