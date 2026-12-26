@@ -64,6 +64,22 @@ function fixture(t) {
             return json({ access_token: 'user-token' });
         }
         const b = opts.body && JSON.parse(opts.body);
+        if (path === '/graphql') {
+            assert.equal(opts.headers.authorization, 'Bearer install-token');
+            db.queries = (db.queries ?? 0) + 1;
+            const data = {};
+            for (const [, key, name] of b.query.matchAll(
+                /(r[0-9]+):repository\(owner:"byh-playground",name:"([^"]+)"/g,
+            )) {
+                const deployment = {
+                    state: 'ACTIVE',
+                    commitOid: db.sha ?? main,
+                    latestStatus: { state: db.status ?? 'SUCCESS' },
+                };
+                data[key] = { name, isPrivate: false, deployments: { nodes: [deployment] } };
+            }
+            return json({ data, errors: db.apiErrors });
+        }
         if (path === '/user') return json(admin);
         if (!path) return json({ id: db.repo, permissions: { admin: db.admin } });
         if (path === '/installation') return json({ app_id: 7, id: 18, account: { login: 'byh-playground' } });
@@ -289,4 +305,33 @@ test('브라우저가 PR 상태를 읽은 직후 웹훅이 병합해도 충돌�
     const before = db.writes.length;
     assert.equal((await api('finalize', { number })).state, 'merged');
     assert.equal(db.writes.length, before);
+});
+
+test('공개 게임 15종을 설치 인증으로 한 번에 조회하고 배포 SHA를 보존한다', async (t) => {
+    const { db, login, api } = fixture(t);
+    await login();
+    db.catalog.projects = Array.from({ length: 15 }, (_, index) => ({ ...initial.projects[0], id: 'game-' + index }));
+    const edits = db.catalog.projects.map(({ id }) => ({ id, lifecycle: 'legacy' }));
+    const releases = await api('releases?ids=' + edits.map((e) => e.id).join(','));
+    assert.equal(db.queries, 1);
+    assert.equal(Object.keys(releases).length, 15);
+    await api('apply', { base: main, edits, releases });
+    assert.equal(db.queries, 2);
+    assert.ok(db.next.projects.every((p) => p.release.sha === main));
+});
+test('권한 거부·배포 실패·미리보기 후 커밋 변경 시 PR을 만들지 않는다', async (t) => {
+    const { db, login, api } = fixture(t);
+    await login();
+    const input = { base: main, edits: [{ id: 'tower', lifecycle: 'legacy' }] };
+    db.apiErrors = [{ type: 'FORBIDDEN', path: ['r0', 'deployments'] }];
+    await api('apply', input, 502);
+    db.apiErrors = undefined;
+    db.status = 'FAILURE';
+    await api('apply', input, 409);
+    db.status = 'SUCCESS';
+    const releases = await api('releases?ids=tower');
+    db.sha = 'c'.repeat(40);
+    await api('apply', { ...input, releases }, 409);
+    await api('releases?ids=foundation', undefined, 400);
+    assert.deepEqual(db.writes, []);
 });

@@ -183,14 +183,18 @@ export function createEditor({
         const items = [
             node('p', '', '등급만 변경합니다. 서버 운영과 커뮤니티 등록, GitHub 보관 상태는 그대로 유지됩니다.'),
         ];
+        const pins = new Map();
         for (const { id, from, lifecycle } of changes) {
             const row = rows.get(id);
             const section = node('section'),
                 tags = node('div', 'tags');
             tags.append(category(stageName(from), from), '→', category(stageName(lifecycle), lifecycle));
             section.append(node('h3', '', row.title), tags, node('p', '', policySummary(lifecycle, row.published)));
-            if (!body.restore && lifecycle === 'legacy' && row.published)
-                section.append(node('p', '', '현재 공개 배포 커밋을 보존 기록에 남깁니다.'));
+            if (!body.restore && lifecycle === 'legacy' && row.published) {
+                const note = node('p', '', '공개 배포 확인 중…');
+                pins.set(id, note);
+                section.append(note);
+            }
             if (['legacy', 'paused'].includes(from) && ['active', 'maintained'].includes(lifecycle))
                 section.append(node('p', '', '개발 재개 전에 버전과 남은 과제를 확인하세요.'));
             items.push(section);
@@ -201,6 +205,34 @@ export function createEditor({
             action('돌아가기', () => $('detail').close()),
             apply,
         );
+        if (pins.size) {
+            const notice = node('p', '');
+            notice.setAttribute('role', 'status');
+            const retry = action('배포 다시 확인', checkRelease);
+            items.push(notice, retry);
+            async function checkRelease() {
+                apply.disabled = true;
+                retry.hidden = true;
+                notice.textContent = '공개 배포 확인 중…';
+                try {
+                    const releases = await api('releases?ids=' + encodeURIComponent([...pins.keys()].join(',')));
+                    if (disposed) return;
+                    for (const [id, note] of pins) {
+                        const sha = releases[id]?.sha;
+                        if (!/^[a-f0-9]{40}$/.test(sha)) throw Error('배포 커밋이 없습니다. 다시 확인하세요.');
+                        note.textContent = '보존할 공개 배포 · ' + sha.slice(0, 7);
+                    }
+                    body.releases = releases;
+                    notice.textContent = '적용할 때 같은 배포인지 다시 확인합니다.';
+                    apply.disabled = false;
+                } catch (error) {
+                    for (const note of pins.values()) note.textContent = '';
+                    notice.textContent = error.message;
+                    retry.hidden = false;
+                }
+            }
+            void checkRelease();
+        }
         items.push(controls);
         show((body.restore ? '이력 복원' : '등급 변경') + ' · ' + changes.length + '개', items);
     }

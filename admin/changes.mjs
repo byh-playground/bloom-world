@@ -47,25 +47,52 @@ async function history(token) {
     }
     return entries;
 }
-async function publicVersion(repo) {
-    const endpoint = 'https://api.github.com/repos/byh-playground/' + repo + '/deployments';
-    async function get(path) {
-        const res = await fetch(endpoint + path, {
-            headers: { 'user-agent': 'bloom-world-admin', accept: 'application/vnd.github+json' },
-            redirect: 'error',
+// Public Pages metadata only. Query the whole selection with one authenticated
+// request instead of spending two anonymous Worker requests per game.
+async function releases(token, catalog, ids) {
+    required(ids.length > 0 && new Set(ids).size === ids.length, 400, '배포 확인 대상을 확인하세요.');
+    const result = {};
+    for (let offset = 0; offset < ids.length; offset += 50) {
+        const group = ids.slice(offset, offset + 50);
+        const games = group.map((id) => {
+            const p = catalog.projects.find((r) => r.id === id && r.type === 'game' && r.published);
+            required(p, 400, '등록된 공개 게임만 조회할 수 있습니다.');
+            return p;
         });
-        required(res.ok, 502, '공개 배포를 조회할 수 없습니다. 잠시 후 다시 시도하세요.');
-        return res.json();
+        const fields = games.map(
+            ({ id }, i) =>
+                'r' +
+                i +
+                ':repository(owner:"byh-playground",name:' +
+                JSON.stringify(id) +
+                '){name isPrivate deployments(environments:["github-pages"],first:1,orderBy:{field:CREATED_AT,direction:DESC}){nodes{state commitOid latestStatus{state}}}}',
+        );
+        const response = await api(token, '/graphql', 'POST', {
+            query: 'query WorldReleases { ' + fields.join(' ') + ' }',
+        });
+        for (const [i, game] of games.entries()) {
+            const key = 'r' + i;
+            const repo = response.data?.[key];
+            const failure = response.errors?.find((e) => !e.path || e.path[0] === key);
+            const label = game.title + ' · ';
+            required(
+                !failure && repo?.name === game.id && !repo.isPrivate,
+                502,
+                label +
+                    'GitHub에서 공개 배포 정보를 확인할 수 없습니다.' +
+                    (failure?.type === 'FORBIDDEN' ? ' (권한 확인 필요)' : ''),
+            );
+            const deployment = repo.deployments?.nodes?.[0];
+            required(deployment && hash.test(deployment.commitOid), 409, label + '보존할 공개 배포가 없습니다.');
+            required(
+                deployment.state === 'ACTIVE' && deployment.latestStatus?.state === 'SUCCESS',
+                409,
+                label + '최신 배포가 성공한 후 다시 시도하세요.',
+            );
+            result[game.id] = { sha: deployment.commitOid };
+        }
     }
-    const [deployment] = await get('?environment=github-pages&per_page=1');
-    required(
-        deployment && hash.test(deployment.sha) && Number.isSafeInteger(deployment.id),
-        409,
-        '보존할 공개 배포를 확인할 수 없습니다.',
-    );
-    const [status] = await get('/' + deployment.id + '/statuses?per_page=1');
-    required(status?.state === 'success', 409, '배포 중이거나 실패한 게임은 완료 후 보존하세요.');
-    return { sha: deployment.sha };
+    return result;
 }
 async function apply(input, token, user, env) {
     const { catalog, base, policy } = await snapshot(token);
@@ -92,29 +119,38 @@ async function apply(input, token, user, env) {
     } catch {
         throw new Problem(400, '올바른 게임과 변경할 등급을 선택하세요.');
     }
-    const queue = changes.slice();
-    async function prepare() {
-        while (queue.length) {
-            const change = queue.shift();
-            const p = catalog.projects.find((row) => row.id === change.id);
-            change.before = { release: p.release ?? null, reviewRequired: p.reviewRequired ?? null };
-            p.lifecycle = change.lifecycle;
-            if (undo) {
-                const previous = undo.find((item) => item.id === change.id).before;
-                required(previous, 409, '이력에 복원 정보가 없습니다.');
-                for (const key of ['release', 'reviewRequired']) {
-                    if (previous[key] === null) delete p[key];
-                    else p[key] = previous[key];
-                }
-                continue;
+    const ids = undo
+        ? []
+        : changes
+              .filter((c) => c.lifecycle === 'legacy' && catalog.projects.some((p) => p.id === c.id && p.published))
+              .map((c) => c.id);
+    const versions = ids.length ? await releases(token, catalog, ids) : {};
+    for (const change of changes) {
+        const p = catalog.projects.find((row) => row.id === change.id);
+        change.before = { release: p.release ?? null, reviewRequired: p.reviewRequired ?? null };
+        p.lifecycle = change.lifecycle;
+        if (undo) {
+            const previous = undo.find((item) => item.id === change.id).before;
+            required(previous, 409, '이력에 복원 정보가 없습니다.');
+            for (const key of ['release', 'reviewRequired']) {
+                if (previous[key] === null) delete p[key];
+                else p[key] = previous[key];
             }
-            if (p.lifecycle === 'legacy' && p.published) p.release = await publicVersion(p.id);
-            if (['paused', 'legacy'].includes(p.lifecycle)) delete p.reviewRequired;
-            if (['paused', 'legacy'].includes(change.from) && ['active', 'maintained'].includes(p.lifecycle))
-                p.reviewRequired = true;
+            continue;
         }
+        if (p.lifecycle === 'legacy' && p.published) {
+            if (input.releases !== undefined)
+                required(
+                    input.releases?.[p.id]?.sha === versions[p.id].sha,
+                    409,
+                    p.title + ' 배포가 변경됐습니다. 다시 검토하세요.',
+                );
+            p.release = versions[p.id];
+        }
+        if (['paused', 'legacy'].includes(p.lifecycle)) delete p.reviewRequired;
+        if (['paused', 'legacy'].includes(change.from) && ['active', 'maintained'].includes(p.lifecycle))
+            p.reviewRequired = true;
     }
-    await Promise.all(Array.from({ length: Math.min(4, changes.length) }, prepare));
     validate(catalog, policy);
     return createChange(token, env, catalog, base, user, changes, !!input.restore, policy);
 }
@@ -229,6 +265,10 @@ export async function management(op, input, token, user, env) {
     switch (op) {
         case 'state':
             return { ...(await snapshot(token)), user };
+        case 'releases': {
+            const { catalog } = await snapshot(token);
+            return releases(token, catalog, (input.ids ?? '').split(','));
+        }
         case 'history':
             return { entries: await history(token) };
         case 'apply':
