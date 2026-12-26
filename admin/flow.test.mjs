@@ -120,7 +120,16 @@ function fixture(t) {
             return json(db.pr);
         }
         if (path === '/pulls') return json([db.pr]);
-        if (path === '/pulls/1') return json(db.pr);
+        if (path === '/pulls/1') {
+            const result = json(db.pr);
+            if (db.mergeDuringRead) {
+                db.mergeDuringRead = false;
+                db.base = 'c'.repeat(40);
+                db.pr.merged = true;
+                db.pr.state = 'closed';
+            }
+            return result;
+        }
         if (path === '/pulls/1/files') return json([{ filename: projectFile, status: 'modified' }]);
         if (path === '/actions/workflows/management.yml/runs')
             return json({ workflow_runs: db.run.head_sha === searchParams.get('head_sha') ? [db.run] : [] });
@@ -270,4 +279,14 @@ test('기준 변경·대상 오류·CI 실패·PR 변경 시 병합 차단', asy
     db.pr.changed_files = 2;
     await api('finalize', { number }, 403);
     assert.equal(db.mergedSha, undefined);
+});
+
+test('브라우저가 PR 상태를 읽은 직후 웹훅이 병합해도 충돌로 오인하지 않는다', async (t) => {
+    const { db, api, login } = fixture(t);
+    await login();
+    const { number } = await api('apply', edit);
+    db.mergeDuringRead = true;
+    const before = db.writes.length;
+    assert.equal((await api('finalize', { number })).state, 'merged');
+    assert.equal(db.writes.length, before);
 });

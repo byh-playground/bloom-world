@@ -174,7 +174,14 @@ async function finish(number, token, env, merge) {
     required(meta && safeEqual(proof[2], signature(env.SESSION_SECRET, [branch, proof[1], sha, meta].join(':'))));
     const { user } = JSON.parse(Buffer.from(meta, 'base64url').toString());
     if (!user.discovery) await verifyAdmin(token, user);
-    if ((await head(token)) !== proof[1]) return info('conflict', '기준이 바뀌었습니다. 최신 상태를 확인하세요.');
+    // The webhook and the dashboard may finalize the same PR concurrently.
+    // Re-read that exact PR before reporting a different writer.
+    async function resolveRace() {
+        const current = await call(token, '/pulls/' + number);
+        if (current.merged && current.head.sha === sha) return info('merged');
+        return info('conflict', '기준이 바뀌었습니다. 최신 상태를 확인하세요.');
+    }
+    if ((await head(token)) !== proof[1]) return resolveRace();
     const checks = await call(
         token,
         '/actions/workflows/management.yml/runs?event=pull_request&head_sha=' + sha + '&per_page=10',
@@ -199,7 +206,7 @@ async function finish(number, token, env, merge) {
         )
     )
         return info('pending');
-    if ((await head(token)) !== proof[1]) return info('conflict');
+    if ((await head(token)) !== proof[1]) return resolveRace();
     try {
         const result = await call(token, '/pulls/' + number + '/merge', 'PUT', {
             sha,
@@ -210,7 +217,7 @@ async function finish(number, token, env, merge) {
         if (!result.merged) return info('pending');
     } catch (error) {
         if (error.status !== 409) throw error;
-        return info((await call(token, '/pulls/' + number)).merged ? 'merged' : 'conflict');
+        return resolveRace();
     }
     // A successful merge is durable even if the repository already removed the branch.
     try {
