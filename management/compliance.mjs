@@ -48,6 +48,13 @@ export function label(result) {
     return result.status === 'pass' ? result.detail : result.status === 'unknown' ? '확인 불가' : '위반';
 }
 
+async function blobId(bytes) {
+    const blob = new Blob(['blob ' + bytes.byteLength + '\0', bytes]);
+    const digest = await crypto.subtle.digest('SHA-1', await blob.arrayBuffer());
+    const sha = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('');
+    return sha;
+}
+
 async function workflowTree(repo, get) {
     const options = { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000) };
     const base = 'https://api.github.com/repos/' + repo;
@@ -67,19 +74,26 @@ async function workflowTree(repo, get) {
                 if (
                     url.origin !== 'https://raw.githubusercontent.com' ||
                     !url.pathname.startsWith('/' + repo + '/') ||
+                    !/^[a-f0-9]{40}$/.test(file.sha) ||
                     file.type !== 'file' ||
                     file.size > 1_000_000
                 )
                     throw Error('워크플로 형식 오류');
                 url.searchParams.set('blob', file.sha);
                 const raw = await get(url.href, { ...options, cache: 'force-cache' });
-                if (!raw.ok) throw Error('워크플로 조회 실패');
-                // Never mix a cached workflow from another revision into a fresh listing.
-                const bytes = await raw.arrayBuffer();
-                const blob = new Blob(['blob ' + bytes.byteLength + '\0', bytes]);
-                const digest = await crypto.subtle.digest('SHA-1', await blob.arrayBuffer());
-                const sha = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('');
-                if (sha !== file.sha) throw Error('워크플로 버전 불일치');
+                let bytes = raw.ok ? await raw.arrayBuffer() : null;
+                // A branch CDN may still serve the previous commit. Ask for this
+                // immutable object once and verify its identity before classifying.
+                if (!bytes || (await blobId(bytes)) !== file.sha) {
+                    const exact = await get(base + '/git/blobs/' + file.sha, {
+                        ...options,
+                        headers: { Accept: 'application/vnd.github.raw+json' },
+                        cache: 'force-cache',
+                    });
+                    if (!exact.ok) throw Error('워크플로 조회 실패');
+                    bytes = await exact.arrayBuffer();
+                    if ((await blobId(bytes)) !== file.sha) throw Error('워크플로 버전 불일치');
+                }
                 return { name: file.name, object: { text: new TextDecoder().decode(bytes) } };
             }),
     );

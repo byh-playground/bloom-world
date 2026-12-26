@@ -46,12 +46,13 @@ test('완료 이력을 유지하며 위반, 복구, 한도 초과와 리비전 �
     const subset = { ...catalog, projects: [{ ...row, lifecycle: 'active' }] };
     const checks = ['node26', 'relay'].map((id) => ({ id, check: id, scope: 'managed' }));
     let requests = 0;
-    async function scan(text, response = text) {
+    async function scan(text, response = text, exact = response) {
         const results = await inspectPublic(subset, policy, checks, async (url, options) => {
             requests++;
             assert.equal(options.credentials, 'omit');
             assert.equal(options.redirect, 'error');
             if (text === null) return new Response('', { status: 429 });
+            if (url.includes('/git/blobs/')) return new Response(exact);
             if (url.includes('raw.githubusercontent.com')) return new Response(response);
             return Response.json([
                 {
@@ -72,6 +73,7 @@ test('완료 이력을 유지하며 위반, 복구, 한도 초과와 리비전 �
     assert.deepEqual(await scan(yaml.replace('26', '22')), ['violation', 'pass']);
     assert.deepEqual(await scan(yaml.replace('game-worker', 'other')), ['pass', 'violation']);
     assert.deepEqual(await scan(null), ['unknown', 'unknown']);
+    assert.deepEqual(await scan(yaml, 'old', yaml), ['pass', 'pass']);
     assert.deepEqual(await scan(yaml, 'old'), ['unknown', 'unknown']);
     assert.deepEqual(await scan(yaml), ['pass', 'pass']);
     requests = 0;
