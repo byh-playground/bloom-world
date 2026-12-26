@@ -133,7 +133,7 @@ if (values.targets) {
         warnings,
     };
     const embedded = JSON.stringify(report).replaceAll('<', '\\u003c');
-    const html = template.replace(
+    const html = template.replace('href="../assets/bloom.svg"', 'href="../../assets/bloom.svg"').replace(
         marker,
         () => `<script id="snapshot" type="application/json">${embedded}</script>`,
     );
