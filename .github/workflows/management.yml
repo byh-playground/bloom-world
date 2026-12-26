@@ -4,6 +4,10 @@ on:
     paths:
       - 'AGENTS.md'
       - 'management/**'
+      - 'index.html'
+      - 'assets/**'
+      - 'wiki/**'
+      - 'playground/**'
       - '.github/workflows/management.yml'
   workflow_dispatch:
 permissions:
@@ -23,6 +27,9 @@ jobs:
           package-manager-cache: false
       - name: Validate scope without contacting child repositories
         run: |
+          node --check assets/dashboard.js
+          test -s wiki/index.html
+          test -s playground/bloom-game.schema.json
           node management/scripts/status.mjs --check
           node management/scripts/status.mjs --targets
           if git ls-files management/reports | grep -vE '^management/reports/(README\.md|\.gitignore)$'; then

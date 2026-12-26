@@ -4,7 +4,8 @@
 
 ## 원본과 담당 범위
 
-- `bloom-world`는 조직의 프로젝트 분류·공통 과제·후속 조치와 세계관·게임 전시장을 관리한다. 세계관은 `index.html`, 전시장은 `playground/`, 게임 정보 규격은 `playground/MANIFEST.md`가 원본이다. 전시 여부와 유지보수 등급은 독립적이다.
+- `bloom-world`는 조직의 프로젝트 분류·공통 과제·후속 조치와 세계관을 관리한다. 첫 화면은 `index.html` 대시보드, 상세 보고서는 `management/`, 세계관은 `wiki/index.html`이다. 관리 대상과 과제를 화면에 복제하지 않고 관리 설정에서 읽는다.
+- 게임 노출과 실행은 `bloom-community`가 맡는다. 커뮤니티 등록 여부는 유지보수 등급을 바꾸지 않는다. 기존 `playground/` 주소는 커뮤니티로 연결한다. 게임 저장소의 검증이 참조하는 `playground/MANIFEST.md`와 `playground/bloom-game.schema.json` 경로를 유지한다.
 - 개발 규칙과 공통 배포 워크플로는 `bloom-reference`, 재사용 모듈과 적용 예제는 `bloom-gamekit`이 소유한다. 게임 코드·기획·버전·배포 설정·검증은 각 게임 저장소의 지침과 원본을 따른다.
 - 조직 관리 작업은 [운영 안내](management/README.md), [관리 대상](management/projects.json), [공통 과제](management/initiatives/index.json)를 먼저 읽는다. 한 게임의 변경 요청은 해당 저장소에만 적용한다.
 
