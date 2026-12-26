@@ -135,7 +135,7 @@
             "id": "world-grade-verification",
             "title": "등급 검증 전용 (임시)",
             "type": "game",
-            "lifecycle": "unclassified",
+            "lifecycle": "paused",
             "published": false
         }
     ]
