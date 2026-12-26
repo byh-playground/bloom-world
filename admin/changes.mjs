@@ -427,7 +427,9 @@ async function mergeFromWebhook(number, token, env, event) {
     // A successful merge is durable even if the repository already removed the branch.
     try {
         await call(token, '/git/refs/heads/' + branch, 'DELETE');
-    } catch {}
+    } catch (error) {
+        if (error.status !== 404) console.warn('병합된 PR #' + number + '의 작업 브랜치를 확인하세요.');
+    }
     return info('merged');
 }
 export async function webhook(env, run) {
