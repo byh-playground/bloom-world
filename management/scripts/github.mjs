@@ -1,3 +1,4 @@
+import { inspectWorkflow } from '../compliance.mjs';
 import { spawnSync } from 'node:child_process';
 
 // Query the managed repositories by name. Only an explicit --all requests organization metadata.
@@ -23,27 +24,6 @@ function query(organization, text, cursor) {
     const response = result.stdout && JSON.parse(result.stdout);
     if (!response?.data) throw Error(response?.errors?.[0]?.message || result.stderr.trim() || 'GitHub 조회 실패');
     return response;
-}
-
-function inspectWorkflow(tree) {
-    const entries = (tree?.entries || []).filter((file) => /\.ya?ml$/.test(file.name));
-    const files = entries.map((entry) => entry.object?.text || '');
-    // Check the setup-node step itself, never unrelated keys elsewhere in a workflow.
-    const setups = files
-        .flatMap((file) => file.split(/(?=^[ \t]*-[ \t]+)/m))
-        .filter((step) => /^\s*(?:-\s*)?uses:\s*['"]?actions\/setup-node@/m.test(step));
-    const current =
-        setups.length &&
-        entries.every((file) => !file.object?.isTruncated && file.object?.text) &&
-        setups.every(
-            (step) =>
-                /^\s*node-version:\s*['"]?26['"]?\s*(?:#.*)?$/m.test(step) &&
-                /^\s*check-latest:\s*true\s*(?:#.*)?$/m.test(step),
-        );
-    const relay = files.some((file) =>
-        /^\s*uses:\s*['"]?byh-playground\/bloom-reference\/\.github\/workflows\/game-worker\.yml@\S+/m.test(file),
-    );
-    return { node26: current ? '설정됨' : '확인 필요', relay: relay ? '연결됨' : '확인 필요' };
 }
 
 function summarize(organization, id, repo) {

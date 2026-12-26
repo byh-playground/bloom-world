@@ -1,3 +1,4 @@
+import { label } from '../compliance.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { classify, managed, scope, select, validate } from '../policy.mjs';
@@ -38,9 +39,16 @@ const config = JSON.parse(read('initiatives/index.json'));
 const registry = new Map(catalog.projects.map((project) => [project.id, project]));
 const named = (value) => typeof value === 'string' && value.trim() !== '';
 const byId = new Map();
-for (const initiative of config.initiatives) {
+const { initiatives, checks, history } = config;
+if (![initiatives, checks, history, config.followUps].every(Array.isArray)) throw Error('공통 과제 설정 오류');
+for (const initiative of [...initiatives, ...checks]) {
     const { id, name, check, scope } = initiative;
-    if (!named(id) || byId.has(id) || !named(name) || !['relay', 'node26'].includes(check)) {
+    if (
+        !named(id) ||
+        byId.has(id) ||
+        !named(name) ||
+        (checks.includes(initiative) && (id !== check || !['relay', 'node26'].includes(check)))
+    ) {
         throw Error('과제 ID, 이름 또는 검사 종류 오류: ' + id);
     }
     if (
@@ -54,9 +62,30 @@ for (const initiative of config.initiatives) {
     }
     byId.set(id, initiative);
 }
+const completed = new Set(initiatives.map((item) => item.id));
+for (const { id, name, completedOn, targets, evidence } of history) {
+    if (
+        !named(id) ||
+        completed.has(id) ||
+        !named(name) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(completedOn) ||
+        new Date(completedOn).toISOString().slice(0, 10) !== completedOn ||
+        !Array.isArray(targets) ||
+        !targets.length ||
+        !targets.every(named) ||
+        new Set(targets).size !== targets.length ||
+        !Array.isArray(evidence) ||
+        !evidence.length ||
+        !evidence.every((url) =>
+            /^https:\/\/github\.com\/byh-playground\/[a-z0-9_-]+\/(pull|actions\/runs|commit)\/[a-f0-9]+$/.test(url),
+        )
+    )
+        throw Error('완료 이력 오류: ' + id);
+    completed.add(id);
+}
 const selected = byId.get(values.initiative);
 if (values.initiative !== undefined && !selected) throw Error('알 수 없는 과제: ' + values.initiative);
-const initiatives = selected ? [selected] : config.initiatives;
+const rules = selected ? checks.filter((rule) => rule === selected) : checks;
 const targets = select(catalog, policy, {
     operation: values.targets ? (values.operation ?? 'update') : 'report',
     repos: values.repo,
@@ -93,7 +122,7 @@ if (values.targets) {
     else if (targets.length) console.log(targets.join('\n'));
 } else if (values.check) {
     console.log(
-        `설정 확인 완료 · 등록 ${registry.size}개 · 관리 ${targets.length}개 · 과제 ${initiatives.length}개 · 후속 ${followUps.length}건`,
+        `설정 확인 완료 · 등록 ${registry.size}개 · 관리 ${targets.length}개 · 진행 ${initiatives.length}개 · 완료 ${history.length}개 · 상시 검사 ${checks.length}개 · 후속 ${followUps.length}건`,
     );
 } else {
     const marker = '<script id="snapshot" type="application/json"></script>';
@@ -108,15 +137,17 @@ if (values.targets) {
             group: entry ? classify(entry, policy) : '미등록',
             managed: !!entry && managed(entry),
             ...repo.summary,
-            results: initiatives.map((task) => (entry && scope(task, entry) ? repo.checks[task.check] : '범위 밖')),
+            results: rules.map((task) => (entry && scope(task, entry) ? label(repo.checks[task.check]) : '범위 밖')),
         };
     });
-    const columns = initiatives.map((item) => item.name);
+    const columns = rules.map((item) => item.name);
     const report = {
         time: new Date().toISOString(),
         organization,
         columns,
         initiatives,
+        history,
+        checks: rules,
         followUps,
         rows,
         warnings,

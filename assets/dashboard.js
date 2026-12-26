@@ -1,3 +1,4 @@
+import { inspectPublic } from '../management/compliance.mjs';
 import { classify, levels, scope, select, validate } from '../management/policy.mjs';
 import { adminMode, api, createEditor } from './admin.js';
 
@@ -141,6 +142,93 @@ function todoSection(t) {
     if (t.url.startsWith(repoBase() + t.repo + '/')) section.append(link('관련 기록', t.url));
     return section;
 }
+
+const projectTitle = (id) => state.catalog.projects.find((row) => row.id === id)?.title ?? id;
+function showHistory() {
+    const items = state.work.history
+        .toSorted((a, b) => b.completedOn.localeCompare(a.completedOn))
+        .map((entry) => {
+            const section = node('section');
+            section.append(
+                node('h3', '', entry.name),
+                node('p', '', entry.completedOn + ' 완료 · 당시 대상 ' + entry.targets.length + '개'),
+                node('p', '', entry.targets.map(projectTitle).join(', ')),
+            );
+            for (const url of entry.evidence) {
+                if (!url.startsWith(repoBase())) continue;
+                const [repo, type, ...rest] = url.slice(repoBase().length).split('/');
+                section.append(link(projectTitle(repo) + (type === 'pull' ? ' #' + rest[0] : ' 검증 기록'), url));
+            }
+            return section;
+        });
+    show('과제 완료 이력', items.length ? items : [node('p', '', '완료된 과제가 없습니다.')]);
+}
+const verdicts = { violation: '위반', unknown: '확인 불가', pass: '통과' };
+function showChecks(results) {
+    const sections = state.work.checks.map((rule) => {
+        const section = node('section');
+        const rows = results.filter((row) => row.check === rule.id);
+        const passed = rows.filter((row) => row.status === 'pass');
+        section.append(
+            node(
+                'h3',
+                '',
+                rule.name + (rows.length ? ' · ' + passed.length + '/' + rows.length + ' 통과' : ' · 대상 없음'),
+            ),
+            node('p', '', rule.goal),
+        );
+        for (const row of rows) {
+            if (row.status === 'pass') continue;
+            const line = node('p');
+            line.append(
+                node('strong', row.status, verdicts[row.status] + ' · ' + projectTitle(row.repo)),
+                node('br'),
+                row.detail,
+            );
+            section.append(line);
+        }
+        if (passed.length)
+            section.append(node('p', '', '통과 · ' + passed.map((r) => projectTitle(r.repo)).join(', ')));
+        return section;
+    });
+    show('상시 검사', sections.length ? sections : [node('p', '', '상시 검사 규칙이 없습니다.')]);
+}
+async function loadChecks({ catalog, policy, work }) {
+    const summary = $('checkSummary');
+    const panel = $('compliance');
+    const button = $('showChecks');
+    button.disabled = true;
+    panel.classList.remove('hasViolation');
+    summary.textContent = '확인 중…';
+    let results;
+    try {
+        results = await inspectPublic(catalog, policy, work.checks);
+    } catch {
+        summary.textContent = '확인 불가 · 새로고침으로 다시 시도하세요.';
+        return;
+    }
+    const failed = results.filter((r) => r.status === 'violation');
+    const unknown = results.filter((r) => r.status === 'unknown');
+    const passed = results.length - failed.length - unknown.length;
+    summary.replaceChildren(
+        node(
+            'strong',
+            results.length ? 'pass' : '',
+            results.length ? '통과 ' + passed + '/' + results.length : '검사 대상 없음',
+        ),
+        node('strong', failed.length ? 'violation' : '', '위반 ' + failed.length),
+        node('strong', unknown.length ? 'unknown' : '', '확인 불가 ' + unknown.length),
+    );
+    if (failed.length) {
+        panel.classList.add('hasViolation');
+        const first = failed[0];
+        const rule = work.checks.find((item) => item.id === first.check);
+        const more = failed.length > 1 ? ' 외 ' + (failed.length - 1) + '건' : '';
+        summary.append(node('span', 'violation', projectTitle(first.repo) + ' · ' + rule.name + more));
+    }
+    button.onclick = () => showChecks(results);
+    button.disabled = false;
+}
 function openRow(row) {
     const tags = node('div', 'tags');
     tags.append(category(row.group, row.lifecycle), registration(row));
@@ -159,7 +247,7 @@ function openRow(row) {
     }
     const affected = tasks.filter((t) => scope(t, row));
     items.push(
-        node('h3', '', '공통 과제'),
+        node('h3', '', '진행 중인 공통 과제'),
         node('p', '', affected.map((t) => t.name).join(' · ') || '현재 적용되는 과제가 없습니다.'),
     );
     items.push(...todos.filter((t) => t.repo === row.id).map(todoSection));
@@ -293,7 +381,7 @@ function filter(type, level = 'all') {
 }
 function init(data) {
     validate(data.catalog, data.policy);
-    if (!Array.isArray(data.work.initiatives) || !Array.isArray(data.work.followUps))
+    if (![data.work.initiatives, data.work.followUps, data.work.checks, data.work.history].every(Array.isArray))
         throw Error('공통 과제 설정을 확인하세요.');
     if (adminMode && (!data.user?.login || !/^[a-f0-9]{40}$/.test(data.base)))
         throw Error('관리 권한을 확인하지 못했습니다.');
@@ -302,8 +390,12 @@ function init(data) {
     games = rows.filter((row) => row.type === 'game');
     infra = rows.filter((row) => row.type === 'infrastructure');
     tasks = data.work.initiatives;
+    const sources = [...tasks, ...data.work.checks];
+    $('showHistory').disabled = false;
+    $('showHistory').onclick = showHistory;
+    $('historyCount').textContent = data.work.history.length;
     todos = data.work.followUps.filter((item) =>
-        rows.some((row) => row.id === item.repo && tasks.some((t) => t.id === item.initiative && scope(t, row))),
+        rows.some((row) => row.id === item.repo && sources.some((t) => t.id === item.initiative && scope(t, row))),
     );
     $('total').textContent = games.length;
     $('workCount').textContent = tasks.length;
@@ -329,7 +421,7 @@ function init(data) {
             const row = rows.find((r) => r.id === item.repo);
             const text = node('span', 'todoText');
             text.append(
-                node('small', '', row.title + ' · ' + tasks.find((task) => task.id === item.initiative).name),
+                node('small', '', row.title + ' · ' + sources.find((task) => task.id === item.initiative).name),
                 node('span', '', item.summary),
             );
             const button = action('', () => show(row.title, [todoSection(item)], row), '');
@@ -348,17 +440,19 @@ function init(data) {
         show('후속 작업', todos.length ? todos.map(todoSection) : [node('p', '', '남은 후속 작업이 없습니다.')]);
     $('showWork').onclick = () =>
         show(
-            '공통 과제',
-            tasks.map((task) => {
-                const section = node('section');
-                const affected = rows.filter((r) => scope(task, r));
-                section.append(
-                    node('h3', '', task.name + ' · ' + affected.length + '개'),
-                    node('p', '', task.goal),
-                    node('p', '', affected.map((r) => r.title).join(', ') || '현재 적용 대상이 없습니다.'),
-                );
-                return section;
-            }),
+            '진행 중인 공통 과제',
+            !tasks.length
+                ? [node('p', '', '진행 중인 공통 과제가 없습니다.')]
+                : tasks.map((task) => {
+                      const section = node('section');
+                      const affected = rows.filter((r) => scope(task, r));
+                      section.append(
+                          node('h3', '', task.name + ' · ' + affected.length + '개'),
+                          node('p', '', task.goal),
+                          node('p', '', affected.map((r) => r.title).join(', ') || '현재 적용 대상이 없습니다.'),
+                      );
+                      return section;
+                  }),
         );
     if (adminMode) {
         editor?.destroy();
@@ -420,10 +514,16 @@ async function loadPublic() {
     return { catalog, policy, work };
 }
 async function loadAdmin() {
-    const { revision, projects, organization, policy, initiatives, followUps, user } = await api(
+    const { revision, projects, organization, policy, initiatives, checks, history, followUps, user } = await api(
         'projects?include=policy,initiatives,session',
     );
-    return { base: revision, catalog: { projects, organization }, policy, work: { initiatives, followUps }, user };
+    return {
+        base: revision,
+        catalog: { projects, organization },
+        policy,
+        work: { initiatives, checks, history, followUps },
+        user,
+    };
 }
 let refreshQueued = false;
 async function refresh(afterMerge = false) {
@@ -444,6 +544,7 @@ async function refresh(afterMerge = false) {
         if (!afterMerge) $('status').replaceChildren();
         init(data);
         await Promise.all([
+            loadChecks(data),
             loadActivity().catch(() => {
                 orgError = true;
             }),
@@ -453,6 +554,9 @@ async function refresh(afterMerge = false) {
         ]);
     } catch (error) {
         configFailed = true;
+        $('checkSummary').textContent = '확인 불가 · 관리 설정을 확인하세요.';
+        $('showChecks').disabled = true;
+        $('compliance').classList.remove('hasViolation');
         $('notice').textContent = adminMode
             ? error.message
             : '관리 설정을 불러오지 못했습니다. 새로고침으로 다시 시도하세요.';

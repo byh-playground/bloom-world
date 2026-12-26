@@ -23,7 +23,7 @@ const security = {
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',
     'content-security-policy':
-        "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; connect-src 'self' https://api.github.com https://byh-playground.github.io",
+        "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://byh-playground.github.io",
 };
 async function handle(req, env, ctx) {
     const { pathname: path, origin: host } = new URL(req.url);
@@ -132,7 +132,11 @@ async function handle(req, env, ctx) {
             return json(change, 202);
         }
         required(
-            req.method === 'GET' && (path === '/' || path.startsWith('/assets/') || path === '/management/policy.mjs'),
+            req.method === 'GET' &&
+                (path === '/' ||
+                    path.startsWith('/assets/') ||
+                    path === '/management/policy.mjs' ||
+                    path === '/management/compliance.mjs'),
             404,
         );
         const response = await env.ASSETS.fetch(new URL(path === '/' ? '/index.html' : path, host));
