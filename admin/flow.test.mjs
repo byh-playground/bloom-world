@@ -216,8 +216,8 @@ function fixture(t) {
         await Promise.all(waits);
         return res;
     }
-    async function login(want = 200) {
-        const res = await request('/login');
+    async function login(want = 200, path = '/login') {
+        const res = await request(path);
         assert.equal(res.status, 303);
         const params = new URL(res.headers.get('location')).searchParams;
         cookie = res.headers.get('set-cookie').split(';')[0];
@@ -229,6 +229,7 @@ function fixture(t) {
             assert.match(session, /Secure; HttpOnly; Path=\/; SameSite=Strict/);
             assert.ok(!session.includes('user-token'));
             cookie = session.split(';')[0];
+            if (path.startsWith('/metrics')) assert.match(await cb.text(), /url=\/metrics\?game=demo"/);
         }
     }
     async function api(op, body, status = body ? 202 : 200) {
@@ -444,4 +445,93 @@ test('실패한 웹훅을 예약 검사에서 재전송한 뒤 서명된 이벤�
     await deliver();
     assert.equal(db.history.length, 1);
     assert.equal(db.mergedSha, db.pr.head.sha);
+});
+
+test('지표는 소유자 전용이며 등록된 게임의 집계만 읽는다', async (t) => {
+    const { db, api, login, request } = fixture(t);
+    const calls = [];
+    env.METRICS = {
+        games: async () => ['demo', 'gamekit-example', 'foundation'],
+        report: async (query) => {
+            calls.push(query);
+            return { stats: { ...query, users: { sessions: 3 } }, daily: { ...query, daily: [] } };
+        },
+    };
+    t.after(() => {
+        delete env.METRICS;
+    });
+    await api('metrics', undefined, 401);
+    await api('projects/demo/metrics', undefined, 401);
+    await login(200, '/metrics?game=demo');
+    const list = await api('metrics');
+    assert.deepEqual(
+        list.projects.map((row) => [row.id, row.enabled]),
+        [
+            ['demo', true],
+            ['tower', false],
+        ],
+    );
+    for (const id of ['gamekit-example', 'tower', 'foundation'])
+        await api('projects/' + id + '/metrics', undefined, 404);
+    for (const query of ['days=0', 'days=91', 'days=2&days=3', 'build=', 'game=demo', 'build=' + 'x'.repeat(65)])
+        await api('projects/demo/metrics?' + query, undefined, 400);
+    await api('projects/demo/metrics', {}, 405);
+    assert.equal(calls.length, 0);
+    const response = await request('/api/projects/demo/metrics?days=30&build=1.2.3');
+    assert.equal((await response.json()).stats.users.sessions, 3);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.deepEqual(calls, [{ game: 'demo', days: 30, build: '1.2.3' }]);
+    env.METRICS.report = async () => {
+        throw Error('internal detail');
+    };
+    const failure = await api('projects/demo/metrics', undefined, 502);
+    assert.doesNotMatch(JSON.stringify(failure), /internal detail/);
+    db.permission = 'read';
+    await api('metrics', undefined, 403);
+    assert.deepEqual(db.writes, []);
+});
+
+test('리플레이 목록과 단일 경기의 권한·범위·원본 분리', async (t) => {
+    const { db, api, login } = fixture(t);
+    const calls = [];
+    const id = 'room:1/2';
+    const match = {
+        id,
+        mode: 'online',
+        build: 'v1',
+        recordedAt: 2000,
+        bytes: 300,
+        replay: { players: ['P1'] },
+        ip_key: 'server-only',
+    };
+    env.METRICS = {
+        games: async () => ['demo'],
+        listReplays: async (query) => {
+            calls.push(query);
+            return query.cursor ? { error: 'cursor' } : { items: [match], nextCursor: null };
+        },
+        replay: async (query) => (query.id === id ? match : null),
+    };
+    t.after(() => {
+        delete env.METRICS;
+    });
+    const route = 'projects/demo/replays';
+    await api(route, undefined, 401);
+    await api(route + '/a', undefined, 401);
+    await login();
+    await api('projects/tower/replays/' + encodeURIComponent(id), undefined, 404);
+    await api(route + '/missing', undefined, 404);
+    await api(route + '?audience=all', undefined, 400);
+    await api(route + '?cursor=invalid', undefined, 400);
+    const list = await api(route + '?audience=users&days=30');
+    assert.equal(calls.at(-1).days, 30);
+    assert.equal(list.items[0].id, id);
+    assert.equal(list.items[0].replay, undefined);
+    assert.equal(list.items[0].ip_key, undefined);
+    const detail = await api(route + '/' + encodeURIComponent(id));
+    assert.deepEqual(detail.replay, match.replay);
+    assert.equal(detail.ip_key, undefined);
+    db.permission = 'read';
+    await api(route + '/' + encodeURIComponent(id), undefined, 403);
+    assert.deepEqual(db.writes, []);
 });

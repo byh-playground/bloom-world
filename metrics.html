@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+        <meta name="robots" content="noindex,nofollow" />
+        <title>게임 지표 · BLOOM World</title>
+        <link rel="icon" href="./assets/bloom.svg" />
+        <link rel="stylesheet" href="./assets/dashboard.css" />
+        <link rel="stylesheet" href="./assets/metrics.css" />
+        <script type="module" src="./assets/metrics.js"></script>
+    </head>
+    <body>
+        <header>
+            <div class="wrap top">
+                <a class="brand" href="./"
+                    ><img src="./assets/bloom.svg" alt="" width="34" height="34" />BLOOM <span>WORLD</span></a
+                >
+                <nav aria-label="관리 메뉴">
+                    <a href="./"
+                        ><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#grid"></use></svg
+                        >대시보드</a
+                    >
+                    <a href="./metrics" aria-current="page"
+                        ><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#report"></use></svg>게임
+                        지표</a
+                    >
+                </nav>
+                <span class="actions">관리자 전용</span>
+            </div>
+        </header>
+        <main class="wrap">
+            <div class="title">
+                <h1>게임 지표</h1>
+                <span id="range"></span>
+            </div>
+            <form id="query" class="card" hidden>
+                <label>게임<select id="game"></select></label>
+                <label
+                    >기간<select id="days">
+                        <option value="1">오늘</option>
+                        <option value="7" selected>최근 7일</option>
+                        <option value="30">최근 30일</option>
+                        <option value="90">최근 90일</option>
+                    </select></label
+                >
+                <label
+                    >집계 대상<select id="audience">
+                        <option value="users">일반 플레이</option>
+                        <option value="owner">소유자</option>
+                        <option value="dev">개발 환경</option>
+                        <option value="bot">봇·화면 미노출</option>
+                    </select></label
+                >
+                <label
+                    >게임 버전<input
+                        type="text"
+                        id="build"
+                        maxlength="64"
+                        placeholder="전체 버전"
+                        autocomplete="off"
+                        spellcheck="false"
+                /></label>
+                <button id="submit" type="submit" class="primary">조회</button>
+            </form>
+            <noscript>게임 지표를 조회하려면 자바스크립트를 켜 주세요.</noscript>
+            <div id="message" role="status" aria-live="polite">연결된 게임을 불러오는 중입니다.</div>
+            <section id="replays" class="card" hidden aria-labelledby="replaysTitle">
+                <div class="title">
+                    <h2 id="replaysTitle">경기 리플레이</h2>
+                    <span id="replayCount"></span>
+                </div>
+                <div id="replayLayout" hidden>
+                    <div id="replayBrowser">
+                        <div id="replayList" aria-label="경기 목록"></div>
+                        <button id="more" hidden>이전 경기 더 보기</button>
+                    </div>
+                    <div id="replayPreview">
+                        <div class="title">
+                            <strong id="replayName"></strong>
+                            <button id="download" hidden>JSON 다운로드</button>
+                        </div>
+                        <div id="replayPlayer"></div>
+                    </div>
+                </div>
+                <div id="replayMessage" role="status"></div>
+            </section>
+            <div id="report" hidden>
+                <section class="card" aria-label="기간 요약">
+                    <dl id="summary"></dl>
+                    <p class="note">
+                        플레이 시간은 화면에 게임이 보인 시간이고 체류 시간에는 탭을 숨긴 시간도 포함됩니다.<br />
+                        회선은 여러 사람이 공유하거나 한 사람이 여러 개를 쓸 수 있습니다. 재방문은 기간 중 이틀 이상
+                        접속한 회선을 셉니다.
+                    </p>
+                </section>
+                <section class="card">
+                    <div class="title">
+                        <h2>일별 추이</h2>
+                        <select id="measure" aria-label="추이 지표">
+                            <option value="sessions">세션 수</option>
+                            <option value="lines">접속 회선</option>
+                            <option value="newLines">신규 회선</option>
+                            <option value="avgPlayMs">평균 플레이 시간</option>
+                            <option value="matches">기록된 경기</option>
+                        </select>
+                    </div>
+                    <div id="chart" aria-hidden="true"></div>
+                    <details>
+                        <summary>일별 수치 보기</summary>
+                        <div id="daysTable" class="scroll"></div>
+                    </details>
+                </section>
+                <div class="pair">
+                    <section class="card">
+                        <h2>모드별 완주율</h2>
+                        <div id="modes" class="scroll"></div>
+                        <p class="note">
+                            완주율은 기록된 경기 수를 시작 수로 나눈 값입니다. 시작 기록이 없으면 비율을 표시하지
+                            않습니다.
+                        </p>
+                    </section>
+                    <section class="card">
+                        <div class="title">
+                            <h2>이벤트</h2>
+                            <input id="search" type="search" placeholder="이벤트 검색" aria-label="이벤트 이름 검색" />
+                        </div>
+                        <div id="events" class="scroll"></div>
+                    </section>
+                </div>
+                <section class="card">
+                    <h2>접속 환경</h2>
+                    <p class="note">세션 시작 시의 국가, 게임 언어, 화면 크기 구간과 주 입력 방식입니다.</p>
+                    <div id="contexts"></div>
+                </section>
+            </div>
+            <footer>
+                <span>BLOOM WORLD <small>v0.5.0</small></span
+                ><a href="./">대시보드로 돌아가기</a>
+            </footer>
+        </main>
+    </body>
+</html>

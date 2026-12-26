@@ -10,12 +10,29 @@
 
 게임을 검색하고 한 개씩 등급을 바꾸거나 여러 항목에 같은 등급을 지정합니다. 적용 전 요약에서 영향을 확인하세요. 변경은 한 PR로 처리하며 World의 관리 검사가 성공해야 반영됩니다. 다른 변경이 먼저 병합되면 최신 설정을 다시 불러옵니다. 이력에서 선택한 변경을 되돌리면 새 검증 PR을 만듭니다. 이후 등급이 달라진 게임이 포함되면 덮어쓰지 않습니다. 이력 화면은 프로젝트 설정을 수정한 최근 100개 커밋 중 관리 도구가 만든 등급 변경을 표시합니다.
 
+## 게임 지표와 리플레이
+
+[게임 지표](https://bloom-world-admin.byh-playground.workers.dev/metrics)는 월드 소유자 전용입니다. 게임과 기간, 빌드, 집계 대상을 선택합니다. 일반 플레이, 소유자, 개발 환경, 자동화 기록을 따로 봅니다. 회선 수는 사용자 수와 다릅니다. 날짜는 한국 시간의 세션 시작일로 구분합니다.
+
+최근 경기부터 20건씩 표시하며 선택한 한 건만 읽습니다. 재생 속도와 진행 막대, 이전·다음 명령으로 플레이를 확인합니다. 입력과 시드를 당시 버전으로 다시 계산하고 결과가 일치할 때만 코트를 표시합니다. 같은 버전이라도 실행 환경 차이로 일치하지 않을 수 있습니다. 저장되지 않은 장면과 미완주 경기, 플레이어의 의도는 추정하지 않습니다. 내보낸 JSON은 공개 저장소나 이슈에 첨부하지 않습니다.
+
+### 새 게임 연결
+
+- [GameKit 지표](https://github.com/byh-playground/bloom-gamekit/tree/main/modules/metrics)의 `createGameMetrics`에 월드 프로젝트 ID와 제품 버전을 전달합니다. 실제 공개 플레이에서만 전송을 활성화합니다. 수집 서버 허용 목록과 등록 게임의 교집합이 자동으로 연결됩니다. 등급 변경만으로 수집을 시작하거나 기존 기록을 지우지 않습니다.
+- 확정 입력을 기록하는 세션에 `SessionReplayRecorder`를 연결합니다. 시작과 종료에 같은 경기 ID를 사용합니다. 빌드별 입력 규약과 개인정보 제외, 저장 용량을 점검합니다. 리플레이가 없는 게임도 기존 집계를 볼 수 있습니다.
+- 공통 시간축은 GameKit 세션 입력 변화와 명령을 읽습니다. 규칙별 화면 재현은 게임별 고정 빌드가 필요합니다. [발배구](../assets/takraw/versions.js)처럼 버전과 원본 커밋을 매핑하고 별도 Worker에서 결과를 검증합니다. 저장된 데이터의 URL이나 스크립트를 실행하지 않습니다.
+- [입력 판독기](../assets/vendor/replay-changes.js)는 GameKit `7424d1b4a6b612d4fb6aeaaef997057f15a164ab`의 `modules/_rollback-shared/replay-changes.js`를 그대로 고정합니다. 갱신 시 `admin/timeline.test.mjs`의 해시와 재현 결과를 함께 확인합니다.
+
 ## 관리자 HTTP API
 
 관리자 인증 후 같은 출처에서 호출합니다. 로그인과 콜백은 `/login`, `/callback`을 사용합니다. 응답 캐시는 허용하지 않습니다. 변경과 로그아웃에는 `X-Bloom-Admin: 1`과 같은 출처 검사가 적용됩니다.
 
 | 메서드와 경로 | 용도 |
 |---|---|
+| GET /api/metrics | 월드 게임별 수집 허용 상태 |
+| GET /api/projects/{id}/metrics | 기간과 빌드별 집계. days는 1~90, 기본 7, build는 선택 |
+| GET /api/projects/{id}/replays | 기간, 빌드와 audience별 최신 목록. 다음 페이지는 cursor 사용 |
+| GET /api/projects/{id}/replays/{matchId} | 선택한 게임의 경기 한 건 |
 | GET /api/session · DELETE /api/session | 로그인 사용자 조회 · 세션 종료(204) |
 | GET /api/projects · GET /api/projects/{id} | 목록과 상세 조회. 목록에 `?include=policy,initiatives,session`을 붙이면 대시보드 자료를 한 번에 읽습니다. |
 | GET /api/lifecycle-policies · GET /api/initiatives | 등급 정책과 공통 과제 조회 |

@@ -245,6 +245,7 @@ function openRow(row) {
                 ),
             );
     }
+    if (adminMode && row.type === 'game') items.push(link('게임 지표', '/metrics?game=' + encodeURIComponent(row.id)));
     const affected = tasks.filter((t) => scope(t, row));
     items.push(
         node('h3', '', '진행 중인 공통 과제'),
@@ -590,6 +591,10 @@ $('refresh').onclick = () => {
 };
 if (adminMode) {
     $('adminLink').textContent = '공개 화면';
+    const metrics = node('a', 'adminLink', '게임 지표');
+    metrics.href = '/metrics';
+    $('adminLink').before(metrics);
+    $('adminLink').closest('.actions').classList.add('withMetrics');
     $('adminLink').href = world;
 }
 refresh();

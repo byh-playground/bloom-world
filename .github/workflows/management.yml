@@ -6,6 +6,7 @@ on:
       - 'management/**'
       - 'admin/**'
       - 'index.html'
+      - 'metrics.html'
       - 'assets/**'
       - 'wiki/**'
       - 'playground/**'
@@ -29,6 +30,9 @@ jobs:
       - name: Validate scope without contacting child repositories
         run: |
           node --check assets/dashboard.js
+          node --check assets/metrics.js
+          node --check assets/replay.js
+          node --test admin/timeline.test.mjs
           test -s wiki/index.html
           test -s playground/bloom-game.schema.json
           node management/scripts/status.mjs --check
@@ -36,7 +40,7 @@ jobs:
           node --check assets/admin.js
           node --check assets/polling.js
           node --check admin/setup.mjs
-          node admin/stage.mjs
+          node admin/stage.mjs --check
           node --test management/scripts/*.test.mjs admin/flow.test.mjs admin/discover.test.mjs admin/polling.test.mjs admin/recovery.test.mjs
           if git ls-files management/reports | grep -vE '^management/reports/(README\.md|\.gitignore)$'; then
             echo 'Local reports must not be published.'

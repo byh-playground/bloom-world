@@ -64,10 +64,20 @@ export function session(req, env) {
 export function logout(h) {
     cookie(h, 'admin', '', 0);
 }
-export function login(env, h) {
+export function login(env, h, metrics = false, game = null) {
     const state = randomBytes(32).toString('hex'),
         verifier = randomBytes(48).toString('base64url');
-    cookie(h, 'flow', seal(env, 'flow', { state, verifier }, 600), 600);
+    cookie(
+        h,
+        'flow',
+        seal(
+            env,
+            'flow',
+            { state, verifier, metrics, game: metrics && /^[a-z0-9_-]{1,90}$/.test(game ?? '') ? game : null },
+            600,
+        ),
+        600,
+    );
     return (
         'https://github.com/login/oauth/authorize?' +
         new URLSearchParams({
@@ -129,6 +139,7 @@ export async function callback(req, env, h) {
     const repo = await api(token, '/repos/' + repository);
     required(repo.id === repoId && repo.permissions?.admin);
     cookie(h, 'admin', seal(env, 'admin', { id, login: handle }, 1800), 1800);
+    return flow.metrics ? '/metrics' + (flow.game ? '?game=' + flow.game : '') : '/';
 }
 export function jwt(env) {
     const now = Math.floor(Date.now() / 1000);

@@ -1438,3 +1438,15 @@ dialog .restore,
         display: none;
     }
 }
+
+@media (max-width: 1050px) {
+    .withMetrics .primary {
+        display: none;
+    }
+}
+@media (max-width: 440px) {
+    .withMetrics .adminLink {
+        font-size: 12px;
+        padding: 8px 6px;
+    }
+}

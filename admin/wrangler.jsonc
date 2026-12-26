@@ -6,6 +6,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "triggers": {"crons":["13 23 * * *", "*/10 * * * *"]},
+  "services": [{ "binding": "METRICS", "service": "bloom-metrics", "entrypoint": "MetricsReader" }],
   "assets": {
     "directory": "./.site",
     "binding": "ASSETS",
