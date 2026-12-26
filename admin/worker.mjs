@@ -76,7 +76,7 @@ async function handle(req, env, ctx) {
         if (!user && path === '/') return redirect(origin + '/login');
         required(user, 401, '관리자 로그인이 필요합니다.');
         if (path.startsWith('/api/')) {
-            const allowed = post ? ['apply', 'finalize', 'logout'] : ['state', 'history', 'status'];
+            const allowed = post ? ['apply', 'finalize', 'logout'] : ['state', 'history', 'status', 'releases'];
             const op = path.slice(5);
             required(allowed.includes(op) && (post || req.method === 'GET'), 405);
             let input = Object.fromEntries(new URL(req.url).searchParams);
