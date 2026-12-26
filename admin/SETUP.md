@@ -8,6 +8,10 @@
 4. GitHub가 생성한 키는 로컬 설치 도구가 받아 Wrangler의 표준 입력으로 전달합니다. 자동으로 열린 GitHub 설치 화면에서 **Only select repositories**를 선택하고 **byh-playground/bloom-world**만 지정해 설치합니다.
 5. [관리자 로그인](https://bloom-world-admin.byh-playground.workers.dev/login)을 승인합니다. 대시보드에서 현재 로그인 계정과 프로젝트 목록을 확인합니다. 설치 자체로 게임 등급은 변경되지 않습니다.
 
+## 배포 확인
+
+저장소 루트에서 `node admin/stage.mjs` 실행 후 `npx --yes wrangler@4.171.0 deploy --config admin/wrangler.jsonc`로 게시합니다. GitHub 요청은 리디렉션을 거부하므로 `fetch_redirect_error` 호환 설정이 필요합니다. 공개 관리 화면과 Worker의 정적 파일을 함께 갱신합니다. 배포 후 `/health`와 실제 로그인을 별도로 확인합니다.
+
 ## 오류와 재시도
 
 - 설치 페이지를 연 브라우저에서 계속 진행합니다. 다른 브라우저의 요청과 잘못된 상태 값, 이미 교환한 코드는 거부됩니다. 일회용 주소와 리다이렉트된 주소를 공유하지 않습니다.

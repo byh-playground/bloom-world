@@ -6,6 +6,10 @@ import { origin, repository } from './auth.mjs';
 import worker from './worker.mjs';
 
 // Drive the actual Worker against an in-memory GitHub API. No real network or credentials.
+test('운영 Worker에서 GitHub 리디렉션 거부를 지원한다', () => {
+    const config = JSON.parse(readFileSync(new URL('./wrangler.jsonc', import.meta.url)));
+    assert.ok(config.compatibility_flags.includes('fetch_redirect_error'));
+});
 const env = {
     APP_ID: '7',
     CLIENT_ID: 'demo',
