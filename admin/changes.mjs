@@ -2,7 +2,17 @@ import { discover } from './discover.mjs';
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { validate, plan } from '../management/policy.mjs';
-import { api, required, repository, signature, safeEqual, installation, verifyAdmin, Problem } from './auth.mjs';
+import {
+    api,
+    ensureHook,
+    required,
+    repository,
+    signature,
+    safeEqual,
+    installation,
+    verifyAdmin,
+    Problem,
+} from './auth.mjs';
 const root = '/repos/' + repository,
     file = 'management/projects.json',
     prefix = 'codex/world-grade-';
@@ -94,7 +104,74 @@ async function releases(token, catalog, ids) {
     }
     return result;
 }
-async function apply(input, token, user, env) {
+function canonical(value) {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value && typeof value === 'object')
+        return Object.fromEntries(
+            Object.keys(value)
+                .sort()
+                .map((k) => [k, canonical(value[k])]),
+        );
+    return value;
+}
+function accepted(pr) {
+    return {
+        id: pr.number,
+        url: pr.html_url,
+        status: pr.merged_at || pr.merged ? 'merged' : pr.state === 'closed' ? 'closed' : 'pending',
+    };
+}
+// The deterministic ref is the atomic per-key claim. A PR lookup still
+// finds a completed request after its branch has been deleted.
+async function previous(token, request) {
+    const list = await call(
+        token,
+        '/pulls?state=all&base=main&head=' + encodeURIComponent('byh-playground:' + request.branch),
+    );
+    const found = list.find((p) => p.head.ref === request.branch && p.head.repo?.full_name === repository);
+    if (!found) return null;
+    required(
+        found.body?.includes('<!-- request ' + request.digest + ' -->'),
+        409,
+        '이미 다른 내용으로 사용한 변경 요청입니다.',
+    );
+    return accepted(found);
+}
+export async function submit(input, key, token, user, env) {
+    required(/^[a-zA-Z0-9_-]{16,128}$/.test(key ?? ''), 400, 'Idempotency-Key가 필요합니다.');
+    required(
+        hash.test(input.baseRevision) &&
+            Object.keys(input).every((k) => ['baseRevision', 'changes', 'deployments', 'restoreRevision'].includes(k)),
+        400,
+        '변경 요청 형식을 확인하세요.',
+    );
+    const restore = input.restoreRevision;
+    if (restore !== undefined)
+        required(hash.test(restore) && input.changes === undefined && input.deployments === undefined, 400);
+    else
+        required(
+            Array.isArray(input.changes) &&
+                input.changes.length > 0 &&
+                input.changes.every(
+                    (c) =>
+                        c &&
+                        typeof c.projectId === 'string' &&
+                        typeof c.lifecycle === 'string' &&
+                        Object.keys(c).length === 2,
+                ),
+            400,
+        );
+    const request = {
+        branch: prefix + signature(env.SESSION_SECRET, 'key:' + user.id + ':' + key),
+        digest: signature(env.SESSION_SECRET, 'body:' + user.id + ':' + key + ':' + JSON.stringify(canonical(input))),
+    };
+    const prior = await previous(token, request);
+    if (prior) return prior;
+    const edits = input.changes?.map((c) => ({ id: c.projectId, lifecycle: c.lifecycle }));
+    return apply({ base: input.baseRevision, edits, restore, releases: input.deployments }, token, user, env, request);
+}
+
+async function apply(input, token, user, env, request) {
     const { catalog, base, policy } = await snapshot(token);
     required(input.base === base, 409, '다른 변경이 먼저 반영됐습니다. 새로고침 후 다시 선택하세요.');
     let edits = input.edits,
@@ -152,55 +229,153 @@ async function apply(input, token, user, env) {
             p.reviewRequired = true;
     }
     validate(catalog, policy);
-    return createChange(token, env, catalog, base, user, changes, !!input.restore, policy);
+    return createChange(token, env, catalog, base, user, changes, !!input.restore, policy, [], request);
 }
-async function createChange(token, env, catalog, base, user, changes, restore, policy, added = []) {
+async function createChange(token, env, catalog, base, user, changes, restore, policy, added = [], request) {
     const title =
         '[build] 월드 프로젝트 ' +
         (restore ? '등급 복원' : changes.length ? '등급 변경' : '신규 게임 등록') +
         ' ' +
         (changes.length || added.length) +
         '건';
-    const branch = prefix + randomUUID();
+    const branch = request?.branch ?? prefix + randomUUID();
+    await ensureHook(env);
     const parent = await call(token, '/git/commits/' + base);
     const tree = await call(token, '/git/trees', 'POST', {
         base_tree: parent.tree.sha,
         tree: [{ path: file, mode: '100644', type: 'blob', content: JSON.stringify(catalog, null, 4) + '\n' }],
     });
-    const meta = Buffer.from(JSON.stringify({ user, changes })).toString('base64url');
+    const meta = Buffer.from(JSON.stringify({ user, changes, digest: request?.digest })).toString('base64url');
     const commit = await call(token, '/git/commits', 'POST', {
         message: title + '\n\n' + record + meta,
         tree: tree.sha,
         parents: [base],
     });
     required((await head(token)) === base, 409, '변경 기준이 오래되었습니다.');
-    const proof = signature(env.SESSION_SECRET, [branch, base, commit.sha, meta].join(':'));
+    let sha = commit.sha;
+    try {
+        await call(token, '/git/refs', 'POST', { ref: 'refs/heads/' + branch, sha });
+    } catch (error) {
+        if (!request || error.status !== 409) throw error;
+        const prior = await previous(token, request);
+        if (prior) return prior;
+        // A process may stop between writing the ref and opening its PR.
+        // Resume only a byte-equivalent request with the same parent and tree.
+        const ref = await call(token, '/git/ref/heads/' + branch);
+        const saved = await call(token, '/git/commits/' + ref.object.sha);
+        required(
+            saved.tree?.sha === tree.sha &&
+                saved.parents?.length === 1 &&
+                saved.parents[0].sha === base &&
+                saved.message === commit.message &&
+                saved.message.endsWith(record + meta),
+            409,
+            '변경 요청 키가 다른 요청에 사용됐습니다.',
+        );
+        sha = ref.object.sha;
+    }
+    const proof = signature(env.SESSION_SECRET, [branch, base, sha, meta].join(':'));
     const summary = !changes.length
         ? '미분류 등록 · ' + added.map((game) => game.id).join(', ')
         : changes.map((c) => '- ' + c.id + ' · ' + policy[c.from].label + ' → ' + policy[c.lifecycle].label).join('\n');
-    await call(token, '/git/refs', 'POST', { ref: 'refs/heads/' + branch, sha: commit.sha });
-    const pr = await call(token, '/pulls', 'POST', {
-        base: 'main',
-        head: branch,
-        title,
-        body:
-            '월드 관리자가 요청한 등급 변경입니다. CI 확인 후 자동 반영합니다.\n\n' +
-            summary +
-            '\n\n<!-- world-grade ' +
-            base +
-            ' ' +
-            proof +
-            ' -->',
-    });
-    return { number: pr.number, url: pr.html_url };
+    try {
+        const pr = await call(token, '/pulls', 'POST', {
+            base: 'main',
+            head: branch,
+            title,
+            body:
+                '월드 운영 변경 요청입니다. 검사가 통과하면 GitHub 웹훅이 반영합니다.\n\n' +
+                summary +
+                '\n\n<!-- world-grade ' +
+                base +
+                ' ' +
+                proof +
+                ' -->' +
+                (request ? '\n<!-- request ' + request.digest + ' -->' : ''),
+        });
+        return accepted(pr);
+    } catch (error) {
+        if (request) {
+            const prior = await previous(token, request);
+            if (prior) return prior;
+        }
+        throw error;
+    }
 }
-async function finish(number, token, env, merge) {
+function lifecyclePr(pr) {
+    required(
+        pr.base.ref === 'main' && pr.head.repo?.full_name === repository && pr.head.ref.startsWith(prefix),
+        404,
+        '등급 변경 요청을 찾을 수 없습니다.',
+    );
+}
+async function latestCheck(token, branch, sha) {
+    const checks = await call(
+        token,
+        '/actions/workflows/management.yml/runs?event=pull_request&head_sha=' + sha + '&per_page=10',
+    );
+    return checks.workflow_runs.find(
+        (item) =>
+            item.head_sha === sha && item.head_branch === branch && item.head_repository?.full_name === repository,
+    );
+}
+export async function changeStatus(number, token) {
+    required(Number.isSafeInteger(number) && number > 0, 400);
+    const pr = await call(token, '/pulls/' + number);
+    lifecyclePr(pr);
+    const result = accepted(pr);
+    if (result.status === 'merged') return { ...result, mergedAt: pr.merged_at };
+    if (result.status === 'closed') return result;
+    const original = pr.body?.match(/<!-- world-grade ([a-f0-9]{40}) [a-f0-9]{64} -->/);
+    if (!original || original[1] !== pr.base.sha)
+        return { ...result, status: 'conflict', message: '기준 커밋이 변경되었습니다. 최신 목록을 확인하세요.' };
+    const run = await latestCheck(token, pr.head.ref, pr.head.sha);
+    if (run?.status === 'completed' && run.conclusion !== 'success')
+        return { ...result, status: 'failed', message: '관리 설정 검사가 통과하지 않았습니다.' };
+    return { ...result, message: run?.conclusion === 'success' ? '검사 통과 · 웹훅 반영 대기 중' : '검사 대기 중' };
+}
+export async function readResource(path, params, token, user) {
+    if (path === '/api/session') return { user };
+    if (path === '/api/lifecycle-changes') {
+        const entries = await history(token);
+        return {
+            entries: entries.map((entry) => ({
+                ...entry,
+                changes: entry.changes.map(({ id, from, lifecycle }) => ({ projectId: id, from, lifecycle })),
+            })),
+        };
+    }
+    if (path.startsWith('/api/lifecycle-changes/')) return changeStatus(Number(path.split('/').pop()), token);
+    const { base: revision, catalog, policy, work } = await snapshot(token);
+    if (path === '/api/deployments')
+        return { deployments: await releases(token, catalog, (params.get('ids') ?? '').split(',')) };
+    if (path === '/api/lifecycle-policies') return { revision, policy };
+    if (path === '/api/initiatives') return { revision, ...work };
+    if (path === '/api/projects') {
+        const response = { revision, ...catalog };
+        const include = params.get('include');
+        if (include)
+            for (const part of include.split(',')) {
+                if (part === 'policy') response.policy = policy;
+                else if (part === 'initiatives') Object.assign(response, work);
+                else if (part === 'session') response.user = user;
+                else required(false, 400, '알 수 없는 추가 조회 항목입니다.');
+            }
+        return response;
+    }
+    const project = catalog.projects.find((p) => p.id === path.split('/').pop());
+    required(project, 404, '프로젝트를 찾을 수 없습니다.');
+    return { revision, project };
+}
+
+async function mergeFromWebhook(number, token, env, event) {
     required(Number.isSafeInteger(number) && number > 0, 400);
     const pr = await call(token, '/pulls/' + number);
     const branch = pr.head.ref,
         sha = pr.head.sha;
     const info = (state, message) => ({ state, url: pr.html_url, message });
-    required(pr.base.ref === 'main' && pr.head.repo?.full_name === repository && branch.startsWith(prefix));
+    lifecyclePr(pr);
+    required(sha === event.head_sha && branch === event.head_branch);
     if (pr.merged) return info('merged');
     if (pr.state !== 'open') return info('closed');
     const proof = pr.body?.match(/<!-- world-grade ([a-f0-9]{40}) ([a-f0-9]{64}) -->/);
@@ -210,7 +385,7 @@ async function finish(number, token, env, merge) {
     required(meta && safeEqual(proof[2], signature(env.SESSION_SECRET, [branch, proof[1], sha, meta].join(':'))));
     const { user } = JSON.parse(Buffer.from(meta, 'base64url').toString());
     if (!user.discovery) await verifyAdmin(token, user);
-    // The webhook and the dashboard may finalize the same PR concurrently.
+    // Concurrent webhook deliveries may race with a successful merge.
     // Re-read that exact PR before reporting a different writer.
     async function resolveRace() {
         const current = await call(token, '/pulls/' + number);
@@ -218,17 +393,11 @@ async function finish(number, token, env, merge) {
         return info('conflict', '기준이 바뀌었습니다. 최신 상태를 확인하세요.');
     }
     if ((await head(token)) !== proof[1]) return resolveRace();
-    const checks = await call(
-        token,
-        '/actions/workflows/management.yml/runs?event=pull_request&head_sha=' + sha + '&per_page=10',
-    );
-    const run = checks.workflow_runs.find(
-        (item) =>
-            item.head_sha === sha && item.head_branch === branch && item.head_repository?.full_name === repository,
-    );
+    const run = await latestCheck(token, branch, sha);
+    if (!run || run.id !== event.id || run.run_attempt !== event.run_attempt) return info('superseded');
     if (!run || run.status !== 'completed') return info('pending');
     if (run.conclusion !== 'success') return info('failed', '관리 설정 검사가 통과하지 않았습니다.');
-    if (!merge) return info('pending');
+
     const files = await call(token, '/pulls/' + number + '/files');
     required(files.length === 1 && files[0].filename === file && files[0].status === 'modified');
     const ci = await call(token, '/commits/' + sha + '/check-runs?per_page=100');
@@ -258,31 +427,20 @@ async function finish(number, token, env, merge) {
     // A successful merge is durable even if the repository already removed the branch.
     try {
         await call(token, '/git/refs/heads/' + branch, 'DELETE');
-    } catch {}
-    return info('merged');
-}
-export async function management(op, input, token, user, env) {
-    switch (op) {
-        case 'state':
-            return { ...(await snapshot(token)), user };
-        case 'releases': {
-            const { catalog } = await snapshot(token);
-            return releases(token, catalog, (input.ids ?? '').split(','));
-        }
-        case 'history':
-            return { entries: await history(token) };
-        case 'apply':
-            return apply(input, token, user, env);
-        case 'status':
-        case 'finalize':
-            return finish(Number(input.number), token, env, op === 'finalize');
-        default:
-            throw new Problem(400, '잘못된 작업입니다.');
+    } catch (error) {
+        if (error.status !== 404) console.warn('병합된 PR #' + number + '의 작업 브랜치를 확인하세요.');
     }
+    return info('merged');
 }
 export async function webhook(env, run) {
     if (
         run.event !== 'pull_request' ||
+        run.status !== 'completed' ||
+        run.conclusion !== 'success' ||
+        run.path !== '.github/workflows/management.yml' ||
+        !Number.isSafeInteger(run.id) ||
+        !Number.isInteger(run.run_attempt) ||
+        !hash.test(run.head_sha) ||
         !run.head_branch?.startsWith(prefix) ||
         run.head_repository?.full_name !== repository
     )
@@ -296,7 +454,7 @@ export async function webhook(env, run) {
     if (!pr) return;
     for (const ms of [0, 1800, 4000]) {
         if (ms) await new Promise((r) => setTimeout(r, ms));
-        if ((await finish(pr.number, token, env, true)).state !== 'pending') return;
+        if ((await mergeFromWebhook(pr.number, token, env, run)).state !== 'pending') return;
     }
 }
 

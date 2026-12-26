@@ -98,7 +98,7 @@ export async function api(token, path, method = 'GET', body) {
             res.status === 404 ? 404 : [409, 422, 405].includes(res.status) ? 409 : 502,
             'GitHub 요청을 처리하지 못했습니다 (' + res.status + ').',
         );
-    return res.status === 204 ? null : res.json();
+    return [202, 204].includes(res.status) ? null : res.json();
 }
 export async function callback(req, env, h) {
     const params = new URL(req.url).searchParams;
@@ -130,13 +130,39 @@ export async function callback(req, env, h) {
     required(repo.id === repoId && repo.permissions?.admin);
     cookie(h, 'admin', seal(env, 'admin', { id, login: handle }, 1800), 1800);
 }
-function jwt(env) {
+export function jwt(env) {
     const now = Math.floor(Date.now() / 1000);
     const data =
         encode({ alg: 'RS256', typ: 'JWT' }) + '.' + encode({ iat: now - 60, exp: now + 480, iss: env.APP_ID });
     return data + '.' + createSign('RSA-SHA256').update(data).sign(env.APP_PRIVATE_KEY, 'base64url');
 }
+// Never share an in-flight fetch between Worker requests. Reuse only
+// completed read credentials and still verify the administrator each time.
+let readCredential;
+// Reconcile the GitHub App notification URL before opening a signed change.
+// Read requests never run configuration changes.
+export async function ensureHook(env) {
+    const app = jwt(env);
+    const endpoint = '/app/hook/config';
+    const config = await api(app, endpoint);
+    const url = origin + '/webhooks/github';
+    if (config.url === url && config.content_type === 'json' && String(config.insecure_ssl) === '0') return;
+    required(new URL(config.url).origin === origin, 409, 'GitHub App의 웹훅 주소를 확인하세요.');
+    const saved = await api(app, endpoint, 'PATCH', {
+        url,
+        content_type: 'json',
+        insecure_ssl: '0',
+        secret: env.WEBHOOK_SECRET,
+    });
+    required(
+        saved.url === url && saved.content_type === 'json' && String(saved.insecure_ssl) === '0',
+        502,
+        'GitHub 웹훅 설정을 확인하지 못했습니다.',
+    );
+}
+
 export async function installation(env, write) {
+    if (!write && readCredential?.app === env.APP_ID && readCredential.until > Date.now()) return readCredential.token;
     const token = jwt(env);
     const app = await api(token, '/repos/' + repository + '/installation');
     required(String(app.app_id) === String(env.APP_ID) && app.account?.login === 'byh-playground');
@@ -146,6 +172,12 @@ export async function installation(env, write) {
         permissions: { contents: access, pull_requests: access, actions: 'read', checks: 'read' },
     });
     required(result.token, 502, '설치 권한을 확인할 수 없습니다.');
+    if (!write && result.expires_at)
+        readCredential = {
+            app: env.APP_ID,
+            token: result.token,
+            until: Math.min(Date.parse(result.expires_at) - 60000, Date.now() + 240000),
+        };
     return result.token;
 }
 export async function verifyAdmin(token, user) {

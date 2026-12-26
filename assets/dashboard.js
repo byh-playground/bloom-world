@@ -419,6 +419,12 @@ async function loadPublic() {
     ]);
     return { catalog, policy, work };
 }
+async function loadAdmin() {
+    const { revision, projects, organization, policy, initiatives, followUps, user } = await api(
+        'projects?include=policy,initiatives,session',
+    );
+    return { base: revision, catalog: { projects, organization }, policy, work: { initiatives, followUps }, user };
+}
 let refreshQueued = false;
 async function refresh(afterMerge = false) {
     if (loading) {
@@ -429,14 +435,14 @@ async function refresh(afterMerge = false) {
     $('refresh').disabled = loading = true;
     $('refresh').setAttribute('aria-busy', 'true');
     try {
-        const data = adminMode ? await api('state') : await loadPublic();
+        const data = adminMode ? await loadAdmin() : await loadPublic();
         orgError = registryError = false;
         portals = null;
         activity = new Map();
         observed = [];
         $('notice').textContent = '';
-        init(data);
         if (!afterMerge) $('status').replaceChildren();
+        init(data);
         await Promise.all([
             loadActivity().catch(() => {
                 orgError = true;
