@@ -3,10 +3,12 @@ import { parseArgs } from 'node:util';
 import { classify, managed, scope, select, validate } from '../policy.mjs';
 import { inspectRepositories } from './github.mjs';
 
-const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8').replace(/^\uFEFF/, '');
+const readLocal = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8').replace(/^\uFEFF/, '');
 const { values } = parseArgs({
     options: {
         targets: { type: 'boolean' },
+        live: { type: 'boolean' },
+        expect: { type: 'string' },
         check: { type: 'boolean' },
         all: { type: 'boolean' },
         initiative: { type: 'string' },
@@ -22,6 +24,13 @@ if (!values.targets && (values.operation !== undefined || values.repo !== undefi
 }
 if (values.operation === 'report') throw Error('보고서는 --targets 없이 실행하세요.');
 
+if (values.live && !values.targets) throw Error('--live는 --targets 전용입니다.');
+if (values.expect !== undefined && !values.live) throw Error('--expect는 --live 전용입니다.');
+const live = values.live ? await (await import('./live-policy.mjs')).livePolicy() : null;
+if (live && values.expect !== undefined && values.expect !== live.sha) {
+    throw Error('World main이 변경됐습니다. --expect 없이 다시 선정하고 작업 범위를 확인하세요.');
+}
+const read = live ? live.read : readLocal;
 const policy = JSON.parse(read('policies.json'));
 const catalog = validate(JSON.parse(read('projects.json')), policy);
 const { organization } = catalog;
@@ -80,7 +89,8 @@ const followUps = (config.followUps ?? []).filter((item) => {
 });
 
 if (values.targets) {
-    if (targets.length) console.log(targets.join('\n'));
+    if (live) console.log(JSON.stringify({ sha: live.sha, operation: values.operation ?? 'update', targets }));
+    else if (targets.length) console.log(targets.join('\n'));
 } else if (values.check) {
     console.log(
         `설정 확인 완료 · 등록 ${registry.size}개 · 관리 ${targets.length}개 · 과제 ${initiatives.length}개 · 후속 ${followUps.length}건`,

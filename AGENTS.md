@@ -9,6 +9,10 @@
 - 개발 규칙과 공통 배포 워크플로는 `bloom-reference`, 재사용 모듈과 적용 예제는 `bloom-gamekit`이 소유한다. 게임 코드·기획·버전·배포 설정·검증은 각 게임 저장소의 지침과 원본을 따른다.
 - 조직 관리 작업은 [운영 안내](management/README.md), [관리 대상](management/projects.json), [공통 과제](management/initiatives/index.json)를 먼저 읽는다. 한 게임의 변경 요청은 해당 저장소에만 적용한다.
 
+## 새 채팅 시작
+
+일괄 작업은 로컬 체크아웃이 최신이라고 가정하지 않는다. 아래 검증과 대상 선정을 한 번에 수행하는 `node management/scripts/status.mjs --live --targets --operation 작업`을 사용한다. 결과의 SHA와 대상만 기록하고 병합 직전 같은 명령에 `--expect 최초SHA`를 붙인다. 실패하면 멈추고, 기준이 바뀌면 범위를 새로 계산한다. 등급표와 이력은 공개 읽기, 관리자 변경은 소유자 로그인으로 제한한다.
+
 ## 조직 작업 순서
 
 1. PM-017에 따라 개별 저장소를 조사하기 전과 병합 직전에 최신 World main에서 `node management/scripts/status.mjs --check`, 이어서 `node management/scripts/status.mjs --targets --operation 작업`을 실행한다. 업데이트·모듈 적용·SDK·기능·리팩터링·버그 검사·회귀·가용성의 명령은 각각 `update`, `modules`, `sdk`, `feature`, `refactor`, `qa`, `regression`, `availability`다.

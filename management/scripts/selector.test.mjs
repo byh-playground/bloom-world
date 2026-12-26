@@ -116,3 +116,28 @@ test('CLI는 빈 목록일 때 GitHub에 접속하지 않고, 설정이 없거�
     rmSync(join(dir, 'policies.json'));
     assert.notEqual(run('--targets').status, 0);
 });
+
+test('원격 설정은 한 커밋으로 고정하고 누락·선택기 불일치 시 중단한다', async () => {
+    const { readRevision } = await import('./live-policy.mjs');
+    const sha = 'b'.repeat(40);
+    const base = 'https://raw.githubusercontent.com/byh-playground/bloom-world/' + sha + '/management/';
+    const get = async (url, options) => {
+        assert.equal(options.redirect, 'error');
+        assert.equal(options.credentials, 'omit');
+        assert.ok(url.startsWith(base));
+        return new Response(readFileSync(new URL(url.slice(base.length), root)));
+    };
+    const snapshot = await readRevision(sha, get);
+    assert.equal(snapshot.sha, sha);
+    assert.equal(JSON.parse(snapshot.read('projects.json')).organization, 'byh-playground');
+    assert.throws(() => snapshot.read('missing'));
+    await assert.rejects(readRevision('main', get), /커밋/);
+    await assert.rejects(
+        readRevision(sha, async () => new Response('', { status: 503 })),
+        /503/,
+    );
+    await assert.rejects(
+        readRevision(sha, async () => new Response('incorrect')),
+        /선택기/,
+    );
+});
