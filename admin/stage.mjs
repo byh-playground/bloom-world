@@ -1,0 +1,10 @@
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+const here = new URL('./', import.meta.url);
+const out = new URL('.site/', here);
+await mkdir(new URL('management/', out), { recursive: true });
+for (const path of ['index.html', 'assets', 'management/policy.mjs']) {
+    await cp(new URL('../' + path, here), new URL(path, out), { recursive: true });
+}
+const html = await readFile(new URL('index.html', out), 'utf8');
+if (!html.includes('dashboard.js')) throw Error('Missing dashboard');
+await writeFile(new URL('.assetsignore', out), '*.map\n');

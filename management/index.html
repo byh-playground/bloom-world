@@ -334,14 +334,13 @@
                 const filters = [
                     ['기본 점검', managed],
                     ['후속 확인', managed.filter(needsReview)],
-                    ['관찰', watch],
-                    ['전체', rows],
+                    ...(watch.length ? [['기본 제외', watch], ['전체', rows]] : []),
                 ];
                 const selected = filters[view][1];
                 $('#description').textContent =
-                    '기본 점검은 주력·상시·최근 ' +
+                    '기본 점검은 주력·유지보수·공통 기반 중 ' +
                     managed.length +
-                    '개입니다. 관찰 대상은 완료 판정에서 제외합니다.';
+                    '개입니다. 나머지는 판정에서 제외합니다.';
                 $('nav').replaceChildren();
                 filters.forEach(([title, list], i) => {
                     const button = add($('nav'), 'button', title + ' ' + list.length);
@@ -421,10 +420,7 @@
                         link(task(), '열린 PR 전체 보기', row.url + '/pulls');
                 }
                 if (!selected.length) {
-                    const message =
-                        !saved && !model.time && view === 2
-                            ? 'GitHub 현황 조회를 누르면 공개 관찰 목록을 불러옵니다.'
-                            : '이 범위에 표시할 프로젝트가 없습니다.';
+                    const message = '이 범위에 표시할 프로젝트가 없습니다.';
                     add(add($('tbody'), 'tr', ''), 'td', message).colSpan = headers.length;
                 }
                 if (!$('#tasks').childElementCount)
@@ -452,10 +448,42 @@
             async function json(url) {
                 const response = await fetch(url, {
                     credentials: 'omit',
+                    cache: 'no-cache',
                     signal: AbortSignal.timeout(12000),
                 });
+                if (response.status === 429 || (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0'))
+                    throw Error('GitHub 조회 한도 초과');
                 if (!response.ok) throw Error('HTTP ' + response.status);
                 return response.json();
+            }
+            async function readSource() {
+                const [catalog, work, policy, { classify, scope, select }] = await Promise.all([
+                    json('./projects.json'),
+                    json('./initiatives/index.json'),
+                    json('./policies.json'),
+                    import('./policy.mjs'),
+                ]);
+                const { organization } = catalog;
+                const ids = new Set(select(catalog, policy, { operation: 'report' }));
+                const rows = catalog.projects
+                    .filter((entry) => ids.has(entry.id))
+                    .map((entry) => ({
+                        id: entry.id,
+                        title: entry.title,
+                        group: classify(entry, policy),
+                        managed: true,
+                        url: 'https://github.com/' + organization + '/' + entry.id,
+                        ci: 'UNKNOWN',
+                        prs: [],
+                        results: work.initiatives.map((task) => scope(task, entry) ? '대상' : '범위 밖'),
+                    }));
+                return {
+                    organization,
+                    ...work,
+                    rows,
+                    columns: work.initiatives.map((item) => item.name),
+                    followUps: (work.followUps ?? []).filter((item) => ids.has(item.repo)),
+                };
             }
             async function load() {
                 if (saved) {
@@ -463,68 +491,23 @@
                     render();
                     return;
                 }
-                const [catalog, work] = await Promise.all([
-                    json('./projects.json'),
-                    json('./initiatives/index.json'),
-                ]);
-                const { organization, groups } = catalog;
-                const rows = groups.flatMap((group) =>
-                    Object.entries(group.repos).map(([id, title]) => ({
-                        id,
-                        title,
-                        group: group.name,
-                        managed: true,
-                        url: 'https://github.com/' + organization + '/' + id,
-                        ci: 'UNKNOWN',
-                        prs: [],
-                        results: work.initiatives.map((task) =>
-                            task.scope === 'managed' || task.scope.includes(id)
-                                ? '대상'
-                                : '범위 밖',
-                        ),
-                    })),
-                );
-                model = { ...work, rows, columns: work.initiatives.map((item) => item.name) };
+                model = await readSource();
                 render();
                 const button = $('#refresh');
-                button.hidden = false;
+                button.hidden = !model.rows.length;
                 button.onclick = async () => {
                     button.disabled = true;
                     button.textContent = '조회 중…';
                     try {
-                        const list = await json(
-                            'https://api.github.com/orgs/' +
-                                organization +
-                                '/repos?type=public&per_page=100',
-                        );
-                        const known = new Set(rows.map((r) => r.id));
-                        const observed = list
-                            .filter((repo) => !known.has(repo.name))
-                            .map((repo) => ({
-                                id: repo.name,
-                                title: repo.name,
-                                group: '관찰',
-                                managed: false,
-                                url: repo.html_url,
-                                ci: 'UNKNOWN',
-                                prs: [],
-                                results: work.initiatives.map(() => '범위 밖'),
-                            }));
-                        const warnings =
-                            list.length === 100 ? ['공개 목록은 첫 100개까지 표시합니다.'] : [];
+                        // 등급이 바뀐 채로 탭을 오래 열어 두어도 이전 목록에 요청하지 않는다.
+                        const latest = await readSource();
+                        const { rows, organization } = latest;
                         const active = await Promise.all(
                             rows.map(async (row) => {
-                                const repo = list.find((r) => r.name === row.id);
-                                if (!repo) return { ...row, note: '공개 조회 불가' };
-                                const base = 'https://api.github.com/repos/' + repo.full_name;
+                                const base = 'https://api.github.com/repos/' + organization + '/' + row.id;
                                 try {
                                     const [checks, prs] = await Promise.all([
-                                        json(
-                                            base +
-                                                '/commits/' +
-                                                encodeURIComponent(repo.default_branch) +
-                                                '/check-runs?filter=latest',
-                                        ),
+                                        json(base + '/commits/HEAD/check-runs?filter=latest'),
                                         json(base + '/pulls?state=open&per_page=100'),
                                     ]);
                                     const runs = checks.check_runs.filter(
@@ -558,21 +541,23 @@
                                             ci: 'UNKNOWN',
                                         })),
                                     };
-                                } catch {
-                                    return { ...row, note: '조회 실패' };
+                                } catch (error) {
+                                    return {
+                                        ...row,
+                                        note: error.message === 'GitHub 조회 한도 초과' ? error.message : '조회 실패',
+                                    };
                                 }
                             }),
                         );
                         model = {
-                            ...model,
-                            rows: [...active, ...observed],
-                            warnings,
+                            ...latest,
+                            rows: active,
                             time: new Date().toISOString(),
                         };
                         render();
                     } catch (error) {
                         $('#warning').textContent =
-                            'GitHub 조회 실패 · ' + error.message + ' · 기존 표시를 유지합니다.';
+                            '설정 조회 실패 · ' + error.message + ' · 기존 표시를 유지합니다.';
                     } finally {
                         button.textContent = 'GitHub 현황 조회';
                         button.disabled = false;

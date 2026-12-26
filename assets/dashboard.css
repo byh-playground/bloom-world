@@ -140,14 +140,6 @@ nav a {
     margin-left: auto;
     gap: 24px;
 }
-.github {
-    font: 600 14px system-ui;
-    letter-spacing: -0.02em;
-}
-.github .icon {
-    width: 21px;
-    height: 21px;
-}
 .primary {
     background: var(--purple);
     color: white;
@@ -450,18 +442,6 @@ td > .icon {
     display: inline-flex;
     font-size: 12px;
 }
-.group[data-name='주력'] {
-    background: #ede7ff;
-    color: #6838d9;
-}
-.group[data-name='상시'] {
-    background: #e7f5f0;
-    color: #18745b;
-}
-.group[data-name='최근'] {
-    background: #eaf3ff;
-    color: #285ec5;
-}
 .status {
     gap: 7px;
     font-size: 13px;
@@ -660,9 +640,6 @@ dialog::backdrop {
     nav {
         gap: 18px;
     }
-    .github span {
-        display: none;
-    }
     .columns {
         grid-template-columns: minmax(0, 1fr) 312px;
         gap: 16px;
@@ -780,9 +757,6 @@ dialog::backdrop {
         padding: 9px 11px;
     }
     .primary .icon:last-child {
-        display: none;
-    }
-    .github {
         display: none;
     }
     nav {
@@ -925,5 +899,478 @@ dialog::backdrop {
     }
     .project small {
         font-size: 10px;
+    }
+}
+/* Lifecycle controls share the same layout on Pages and the authenticated host. */
+.adminLink,
+.restore {
+    border: 1px solid #d5ccec;
+    padding: 9px 13px;
+    border-radius: 10px;
+    color: var(--purple);
+    font-weight: 700;
+    white-space: nowrap;
+}
+.adminLink:hover,
+.restore:hover {
+    background: var(--pale);
+}
+#kinds,
+#adminBar,
+#bulk,
+.rowLabel,
+#draft,
+.reviewControls,
+#status:not(:empty) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+#kinds {
+    gap: 16px;
+}
+#kinds button {
+    font-weight: 650;
+    color: var(--muted);
+    white-space: nowrap;
+    padding-block: 6px;
+}
+#kinds button[aria-pressed='true'],
+#kinds button:hover {
+    color: var(--purple);
+}
+#filters {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+#filters button {
+    background: var(--dim);
+    padding: 7px 11px;
+    gap: 5px;
+}
+#filters small {
+    font: 650 12px system-ui;
+}
+#gamePolicies,
+#bulk {
+    margin: 0 26px 14px;
+}
+#scopeNote,
+#coverage p {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 12px 0 0;
+    word-break: keep-all;
+}
+#content p {
+    word-break: keep-all;
+}
+#adminBar span {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    max-width: 35vw;
+}
+#scopeNote {
+    min-height: 1.5em;
+}
+#coverage {
+    margin-top: 14px;
+}
+#coverage button {
+    width: 100%;
+    border-bottom: 1px solid var(--line);
+    padding-block: 11px;
+    gap: 6px;
+    color: var(--ink);
+    font-size: 14px;
+}
+#coverage button:hover {
+    color: var(--purple);
+}
+#coverage strong {
+    margin-left: auto;
+}
+#coverage .icon {
+    width: 15px;
+    height: 15px;
+    color: var(--muted);
+}
+#todos {
+    color: var(--muted);
+}
+#todos:not(:has(button)) {
+    padding-top: 9px;
+}
+#todos button {
+    color: var(--ink);
+}
+#todos button:hover {
+    color: var(--purple);
+}
+.controls {
+    margin-bottom: 12px;
+}
+.group,
+.changeLevel {
+    white-space: nowrap;
+}
+[data-level='active'] {
+    background: #ffebef;
+    color: #b52f4f;
+}
+[data-level='maintained'] {
+    background: #e1f6f0;
+    color: #096d57;
+}
+[data-level='paused'] {
+    background: #fff3d7;
+    color: #8e570d;
+}
+[data-level='legacy'] {
+    background: #e5e8ef;
+    color: #464e62;
+}
+[data-level='unclassified'] {
+    background: #f0edff;
+    color: #6842c9;
+}
+#adminBar,
+#status:not(:empty) {
+    padding: 13px 18px;
+    border-radius: 14px;
+    margin: 0 0 18px;
+    flex-wrap: wrap;
+}
+#adminBar {
+    color: var(--purple);
+    border: 1px solid #dcd2f8;
+    background: #f0ecff;
+}
+#adminBar button,
+#adminBar span {
+    color: #59478a;
+}
+#adminBar button:hover {
+    color: var(--purple);
+    text-decoration: underline;
+}
+#history {
+    margin-left: auto;
+}
+#status:not(:empty) {
+    color: var(--ink);
+    background: white;
+    border: 1px solid var(--line);
+    font-weight: 600;
+}
+#status a,
+#status button,
+#notice a {
+    color: var(--purple);
+    font-size: 13px;
+}
+#status .icon {
+    width: 15px;
+}
+#status span {
+    flex: 1 1 200px;
+    overflow-wrap: anywhere;
+}
+.changeLevel {
+    border: 1px solid #c7cbe1;
+    padding: 8px 5px;
+    font: inherit;
+    border-radius: 8px;
+    max-width: 100%;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+}
+.changeLevel option {
+    background: white;
+    color: var(--ink);
+}
+.changeLevel:disabled,
+input:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+input[type='checkbox'] {
+    appearance: auto;
+    vertical-align: middle;
+    width: 17px;
+    height: 17px;
+    flex: none;
+    cursor: pointer;
+    accent-color: var(--purple);
+    margin: 0;
+}
+#selectAll {
+    margin-right: 10px;
+}
+tr.changed {
+    background: #f7f4ff;
+    box-shadow: inset 3px 0 var(--purple);
+}
+tr.changed select {
+    border-color: var(--purple);
+}
+#bulk {
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--dim);
+    flex-wrap: wrap;
+}
+#bulk button {
+    margin-left: auto;
+}
+#bulk strong {
+    color: var(--purple);
+    font-size: 13px;
+}
+#draft {
+    position: fixed;
+    inset: auto 0 max(12px, env(safe-area-inset-bottom));
+    margin: auto;
+    justify-content: space-between;
+    z-index: 2;
+    background: #27213f;
+    color: white;
+    width: min(460px, 95vw);
+    padding: 12px 16px;
+    border-radius: 17px;
+    box-shadow: 0 5px 30px #30235445;
+}
+#draft strong {
+    margin-right: auto;
+}
+#draft .subtle {
+    color: #dbd5ee;
+    padding: 9px;
+}
+#draft .subtle:hover {
+    color: white;
+}
+#draft .primary,
+.reviewControls .primary {
+    background: #7754e8;
+}
+#draft .primary:hover,
+.reviewControls .primary:hover {
+    background: #6240cf;
+}
+body.editing {
+    padding-bottom: 100px;
+}
+.reviewControls {
+    justify-content: flex-end;
+    gap: 20px;
+    padding: 12px 0;
+    position: sticky;
+    bottom: -28px;
+    background: white;
+    border-top: 1px solid var(--line);
+    margin-top: 20px;
+}
+.reviewControls button:first-child {
+    padding: 8px;
+}
+dialog {
+    max-height: 85dvh;
+}
+dialog .restore,
+#content section > .group {
+    margin-top: 15px;
+}
+#content h3 {
+    overflow-wrap: anywhere;
+}
+#content small {
+    color: var(--muted);
+}
+.project {
+    min-width: 0;
+}
+#notice a {
+    display: inline-flex;
+    margin-left: 8px;
+}
+#notice a .icon {
+    width: 15px;
+}
+@media (max-width: 1060px) {
+    #gamePolicies,
+    #bulk {
+        margin-inline: 18px;
+    }
+    #filters button {
+        padding: 7px 9px;
+    }
+    .top,
+    .actions {
+        gap: 14px;
+    }
+    nav {
+        gap: 19px;
+    }
+    .primary span {
+        display: none;
+    }
+}
+@media (max-width: 940px) {
+    .adminLink .icon {
+        display: none;
+    }
+}
+@media (min-width: 821px) and (max-width: 915px) {
+    .brand {
+        font-size: 16px;
+    }
+    .top,
+    nav,
+    .actions {
+        gap: 12px;
+    }
+    .adminLink,
+    .actions .primary {
+        padding: 9px;
+    }
+}
+@media (min-width: 621px) and (max-width: 680px), (min-width: 916px) and (max-width: 1000px) {
+    .admin th:nth-child(2) {
+        width: 19%;
+    }
+    .admin th:nth-child(3) {
+        width: 16%;
+    }
+    .admin .project {
+        gap: 6px;
+    }
+    .admin .project b {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
+@media (max-width: 620px) {
+    #gamePolicies,
+    #bulk {
+        margin-inline: 14px;
+    }
+    #filters {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 6px;
+    }
+    #filters button {
+        justify-content: center;
+        min-height: 36px;
+        font-size: 13px;
+        padding: 5px 2px;
+    }
+    .adminLink {
+        padding: 8px;
+        font-size: 13px;
+    }
+    .adminLink .icon {
+        display: none;
+    }
+    .actions {
+        gap: 8px;
+    }
+    .admin th:nth-child(2) {
+        width: 29%;
+    }
+    .admin th:nth-child(3) {
+        width: 21%;
+    }
+    .admin .rowLabel {
+        gap: 6px;
+    }
+    .admin .project img,
+    .admin .project .tile {
+        display: none;
+    }
+    .admin .project b {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .admin td:last-child,
+    .admin th:last-child {
+        display: none;
+    }
+    .admin .changeLevel {
+        padding: 8px 2px;
+        font-size: 12px;
+    }
+    #adminBar {
+        padding: 10px 13px;
+        gap: 9px;
+    }
+    #adminBar span {
+        max-width: 23vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #adminBar strong,
+    #adminBar button,
+    #adminBar span {
+        font-size: 12px;
+    }
+    .reviewControls {
+        bottom: -20px;
+    }
+    dialog {
+        padding: 20px;
+    }
+}
+@media (max-width: 410px) {
+    .top {
+        column-gap: 6px;
+    }
+    .brand {
+        font-size: 14px;
+        gap: 3px;
+    }
+    .adminLink,
+    .actions .primary {
+        font-size: 12px;
+        padding: 7px 8px;
+    }
+    .actions .primary .icon:first-child {
+        display: none;
+    }
+    #draft {
+        padding: 10px 12px;
+        gap: 4px;
+        font-size: 13px;
+    }
+    #draft .primary {
+        padding: 9px;
+    }
+}
+@media (max-width: 360px) {
+    .actions {
+        gap: 4px;
+    }
+    .adminLink,
+    .actions .primary {
+        font-size: 11px;
+        padding: 7px 5px;
+    }
+    .admin .status {
+        gap: 4px;
+        font-size: 12px;
+    }
+    #bulk {
+        padding: 8px;
+        gap: 6px;
+    }
+    #bulk button {
+        font-size: 12px;
+    }
+    #adminBar span {
+        display: none;
     }
 }

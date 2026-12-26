@@ -1,0 +1,37 @@
+{
+    "active": {
+        "label": "주력",
+        "include": ["update", "feature", "sdk", "refactor", "regression", "modules"],
+        "impacted": [],
+        "qaHours": 24,
+        "availabilityHours": 6
+    },
+    "maintained": {
+        "label": "유지보수",
+        "include": [],
+        "impacted": ["update", "sdk", "refactor", "regression", "modules"],
+        "qaHours": 168,
+        "availabilityHours": 24
+    },
+    "paused": {
+        "label": "보류",
+        "include": [],
+        "impacted": [],
+        "qaHours": 0,
+        "availabilityHours": 0
+    },
+    "legacy": {
+        "label": "레거시",
+        "include": [],
+        "impacted": [],
+        "qaHours": 0,
+        "availabilityHours": 168
+    },
+    "unclassified": {
+        "label": "미분류",
+        "include": [],
+        "impacted": [],
+        "qaHours": 0,
+        "availabilityHours": 0
+    }
+}

@@ -1,27 +1,135 @@
 {
     "organization": "byh-playground",
-    "groups": [
+    "projects": [
         {
-            "name": "주력",
-            "repos": {
-                "bloom-soulmori": "소울모리"
-            }
+            "id": "bloom-soulmori",
+            "title": "소울모리",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
         },
         {
-            "name": "상시",
-            "repos": {
-                "bloom-reference": "BLOOM Reference",
-                "bloom-gamekit": "BLOOM GameKit"
-            }
+            "id": "rally-frontier",
+            "title": "쌀콩팡!",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
         },
         {
-            "name": "최근",
-            "repos": {
-                "rally-frontier": "쌀콩팡!",
-                "pinmori": "핀모리",
-                "bloom-numori": "넘모리",
-                "bloom-takraw": "블룸 발배구"
-            }
+            "id": "pinmori",
+            "title": "핀모리",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "bloom-numori",
+            "title": "넘모리",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "bloom-takraw",
+            "title": "블룸 발배구",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "bloom-janggimori",
+            "title": "장기모리",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "budmori-io",
+            "title": "버드모리",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "bloom-digmori",
+            "title": "디그모리",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "bloom-sketch-town",
+            "title": "스케치 타운",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "meow-tumble",
+            "title": "와르르냥",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "squish-born",
+            "title": "꾹꾹 디펜스",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "yarn-mayhem",
+            "title": "털실 대소동",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "bloom-bounko",
+            "title": "바운코",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "bloom-pickaxe",
+            "title": "곡갱이.io",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "bloom-duck-bowling",
+            "title": "덕 볼링",
+            "type": "game",
+            "lifecycle": "unclassified",
+            "published": true
+        },
+        {
+            "id": "bloom-community",
+            "title": "BLOOM Community",
+            "type": "infrastructure"
+        },
+        {
+            "id": "bloom-gamekit",
+            "title": "BLOOM GameKit",
+            "type": "infrastructure"
+        },
+        {
+            "id": "bloom-world",
+            "title": "BLOOM World",
+            "type": "infrastructure"
+        },
+        {
+            "id": "bloom-reference",
+            "title": "BLOOM Reference",
+            "type": "infrastructure"
+        },
+        {
+            "id": "bloom-publisher",
+            "title": "BLOOM Publisher",
+            "type": "infrastructure"
         }
     ]
 }

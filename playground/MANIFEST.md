@@ -95,3 +95,7 @@ npx ajv-cli@5 validate --spec=draft2020 -s schema.json -d bloom-game.json
 ```
 
 CI에서는 원본을 검증하고, Pages 배포 직전에 게시본(`nightly` 포함)을 한 번 더 검증합니다. [바운코의 Pages 워크플로](https://github.com/byh-playground/bloom-bounko/blob/main/.github/workflows/pages.yml)에서 적용 사례를 확인할 수 있습니다.
+
+## 월드 등록
+
+신규 게임의 `id`는 소문자로 시작하는 2~48자의 영문 소문자·숫자·하이픈으로 구성합니다. 저장소 이름은 `bloom-<id>`이며 `showcase`는 해당 저장소의 `/#/showcase` 주소입니다. 기존에 ID 없이 작성한 파일도 검증합니다. 월드 자동 등록은 기본 브랜치의 공개 파일만 읽고 새 항목은 미분류로 추가합니다.
