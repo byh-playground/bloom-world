@@ -151,13 +151,6 @@
             "id": "bloom-publisher",
             "title": "BLOOM Publisher",
             "type": "infrastructure"
-        },
-        {
-            "id": "world-webhook-verification",
-            "title": "웹훅 검증 전용 (임시)",
-            "type": "game",
-            "lifecycle": "unclassified",
-            "published": false
         }
     ]
 }
