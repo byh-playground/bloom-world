@@ -28,20 +28,26 @@ const security = {
 async function handle(req, env, ctx) {
     const { pathname: path, origin: host } = new URL(req.url);
     const headers = new Headers(security);
+    if (path === '/metrics' || path.startsWith('/assets/takraw/')) {
+        headers.set(
+            'content-security-policy',
+            security['content-security-policy'] + "; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'",
+        );
+    }
     const json = (v, status = 200) => Response.json(v, { headers, status });
     const redirect = (url) => {
         headers.set('location', url);
         return new Response(null, { status: 303, headers });
     };
-    const html = (message, status, ok = false) => {
+    const html = (message, status, destination = null) => {
         headers.set('content-type', 'text/html;charset=UTF-8');
         return new Response(
             '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>BLOOM World</title>' +
-                (ok ? '<meta http-equiv="refresh" content="0;url=/">' : '') +
+                (destination ? '<meta http-equiv="refresh" content="0;url=' + destination + '">' : '') +
                 '<main><h1>BLOOM World</h1><p>' +
                 message +
                 '</p><a href="' +
-                (ok ? '/' : home) +
+                (destination || home) +
                 '">대시보드로 이동</a></main></html>',
             { headers, status },
         );
@@ -74,22 +80,28 @@ async function handle(req, env, ctx) {
         }
         if (!post && path === '/login') return redirect(login(env, headers));
         if (!post && path === '/callback') {
-            await callback(req, env, headers);
-            return html('로그인했습니다.', 200, true);
+            const destination = await callback(req, env, headers);
+            return html('로그인했습니다.', 200, destination);
         }
         const user = session(req, env);
+        if (!user && path === '/metrics' && req.method === 'GET')
+            return redirect(login(env, headers, true, new URL(req.url).searchParams.get('game')));
         if (!user && path === '/') return redirect(origin + '/login');
         required(user, 401, '관리자 로그인이 필요합니다.');
         if (path.startsWith('/api/')) {
             const reads = [
                 '/api/session',
+                '/api/metrics',
                 '/api/projects',
                 '/api/lifecycle-policies',
                 '/api/initiatives',
                 '/api/deployments',
                 '/api/lifecycle-changes',
             ];
-            const detail = /^\/api\/(?:projects\/[a-z0-9][a-z0-9_-]*|lifecycle-changes\/[1-9]\d*)$/.test(path);
+            const detail =
+                /^\/api\/(?:projects\/[a-z0-9][a-z0-9_-]*(?:\/metrics|\/replays(?:\/[^/]+)?)?|lifecycle-changes\/[1-9]\d*)$/.test(
+                    path,
+                );
             required(reads.includes(path) || detail, 404, '등록되지 않은 API 경로입니다.');
             const allowed =
                 path === '/api/session'
@@ -104,7 +116,7 @@ async function handle(req, env, ctx) {
             if (req.method === 'GET') {
                 const token = await installation(env, false);
                 await verifyAdmin(token, user);
-                return json(await readResource(path, new URL(req.url).searchParams, token, user));
+                return json(await readResource(path, new URL(req.url).searchParams, token, user, env.METRICS));
             }
             required(req.headers.get('origin') === host && req.headers.get('x-bloom-admin') === '1');
             if (req.method === 'DELETE') {
@@ -134,12 +146,15 @@ async function handle(req, env, ctx) {
         required(
             req.method === 'GET' &&
                 (path === '/' ||
+                    path === '/metrics' ||
                     path.startsWith('/assets/') ||
                     path === '/management/policy.mjs' ||
                     path === '/management/compliance.mjs'),
             404,
         );
-        const response = await env.ASSETS.fetch(new URL(path === '/' ? '/index.html' : path, host));
+        const response = await env.ASSETS.fetch(
+            new URL(path === '/' ? '/index.html' : path === '/metrics' ? '/metrics.html' : path, host),
+        );
         headers.set(
             'content-type',
             path.endsWith('.mjs')
@@ -162,7 +177,7 @@ async function handle(req, env, ctx) {
                     409: '변경 충돌',
                     413: '본문 크기 초과',
                     415: '형식 오류',
-                    502: 'GitHub 오류',
+                    502: '외부 서비스 오류',
                     503: '서비스 준비 중',
                 }[status] ?? '서버 오류';
             return json({ type: 'about:blank', title, status, detail: msg, instance: path }, status);

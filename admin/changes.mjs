@@ -1,3 +1,4 @@
+import { metricsResource } from './metrics.mjs';
 import { discover } from './discover.mjs';
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
@@ -334,7 +335,7 @@ export async function changeStatus(number, token) {
         return { ...result, status: 'failed', message: '관리 설정 검사가 통과하지 않았습니다.' };
     return { ...result, message: run?.conclusion === 'success' ? '검사 통과 · 웹훅 반영 대기 중' : '검사 대기 중' };
 }
-export async function readResource(path, params, token, user) {
+export async function readResource(path, params, token, user, reader) {
     if (path === '/api/session') return { user };
     if (path === '/api/lifecycle-changes') {
         const entries = await history(token);
@@ -347,6 +348,8 @@ export async function readResource(path, params, token, user) {
     }
     if (path.startsWith('/api/lifecycle-changes/')) return changeStatus(Number(path.split('/').pop()), token);
     const { base: revision, catalog, policy, work } = await snapshot(token);
+    if (path === '/api/metrics' || ['metrics', 'replays'].includes(path.split('/')[4]))
+        return metricsResource(path, params, reader, catalog, policy);
     if (path === '/api/deployments')
         return { deployments: await releases(token, catalog, (params.get('ids') ?? '').split(',')) };
     if (path === '/api/lifecycle-policies') return { revision, policy };
