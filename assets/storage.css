@@ -130,6 +130,63 @@
     font-weight: 700;
     font-size: 15px;
 }
+@media (min-width: 820px) {
+    .storageGrid.dataSizes {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+.retentionPolicy h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.retentionTargets {
+    margin: 10px 0 18px;
+    font-size: 13px;
+}
+.retentionTargets div {
+    display: grid;
+    grid-template-columns: 1fr 2.5fr;
+    gap: 6px 16px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+}
+.retentionTargets dt {
+    font-weight: 650;
+}
+.retentionTargets dd {
+    margin: 0;
+    color: #5b607a;
+}
+.retentionPolicy .storageGrid {
+    padding: 14px;
+    background: var(--dim);
+    border-radius: 12px;
+}
+.retentionPolicy .storageGrid dd {
+    font-size: 14px;
+}
+.rollupStatus {
+    padding: 3px 8px;
+    border-radius: 7px;
+    font-size: 12px;
+    background: var(--pale);
+    color: var(--purple);
+}
+.rollupStatus[data-state='deferred'] {
+    color: #925000;
+    background: #fff2d9;
+}
+.rollupStatus[data-state='failed'] {
+    color: #ad3026;
+    background: #ffedeb;
+}
+@media (max-width: 610px) {
+    .retentionTargets div {
+        grid-template-columns: 1fr;
+    }
+}
 .storageTabs {
     position: sticky;
     top: -28px;

@@ -6,6 +6,12 @@ const reasons = {
     failed: '최근 자동 정리에 실패했습니다. 수집 서버의 실행 기록을 확인하세요.',
 };
 const tabs = { projects: '게임별 용량', history: '사용량 추이', retention: '보관 정책', cleanups: '정리 이력' };
+const rollupStates = {
+    idle: '대기',
+    verified: '검증 완료',
+    deferred: '정리 연기',
+    failed: '검증 또는 처리 실패',
+};
 const clock = new Intl.DateTimeFormat('ko-KR', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -168,12 +174,16 @@ export function createStorage({ $, action, api, icon, link, node, show }) {
         const s = summary;
         const area = node('div');
         area.append(
-            grid([
-                ['세션', size(s.sessionBytes)],
-                ['이벤트', size(s.eventBytes)],
-                ['경기 정보', size(s.matchBytes)],
-                ['리플레이 본문', size(s.replayBytes) + ' · ' + count(s.replayCount)],
-            ]),
+            grid(
+                [
+                    ['세션', size(s.sessionBytes)],
+                    ['이벤트', size(s.eventBytes)],
+                    ['일별 확정 통계', size(s.archiveBytes)],
+                    ['경기 정보', size(s.matchBytes)],
+                    ['리플레이 본문', size(s.replayBytes) + ' · ' + count(s.replayCount)],
+                ],
+                'storageGrid dataSizes',
+            ),
             text(
                 '게임별 용량은 저장된 값의 논리 크기입니다. D1 전체 사용량에는 인덱스 등 공용 공간도 포함됩니다. 게임을 선택하면 항목별 용량과 보관 상태를 볼 수 있습니다.',
             ),
@@ -191,11 +201,17 @@ export function createStorage({ $, action, api, icon, link, node, show }) {
             const share = s.replayBytes > 0 ? decimal.format((100 * row.replayBytes) / s.replayBytes) + '%' : '—';
             group.append(
                 title,
+                grid(
+                    [
+                        ['세션', size(row.sessionBytes)],
+                        ['이벤트', size(row.eventBytes)],
+                        ['일별 확정 통계', size(row.archiveBytes)],
+                        ['경기 정보', size(row.matchBytes)],
+                        ['리플레이 본문', size(row.replayBytes)],
+                    ],
+                    'storageGrid dataSizes',
+                ),
                 grid([
-                    ['세션', size(row.sessionBytes)],
-                    ['이벤트', size(row.eventBytes)],
-                    ['경기 정보', size(row.matchBytes)],
-                    ['리플레이 본문', size(row.replayBytes)],
                     ['리플레이 수', count(row.replayCount)],
                     ['한 건당 평균', row.replayCount ? size(row.replayBytes / row.replayCount) : '—'],
                     ['전체 본문 중 비중', share],
@@ -254,26 +270,69 @@ export function createStorage({ $, action, api, icon, link, node, show }) {
         return area;
     }
     function retention(p) {
-        const area = node('div');
+        const area = node('div', 'retentionPolicy');
+        const r = p.rollup;
+        const targets = node('dl', 'retentionTargets');
+        for (const [kind, rule] of [
+            ['세션 상세와 이벤트 묶음', '수신 후 최소 ' + r.rawDays + '일 보관하고 검증이 끝난 범위만 정리합니다.'],
+            ['리플레이 본문', '수신 후 최대 ' + p.retentionDays + '일 보관하며 용량이 부족하면 일찍 정리합니다.'],
+            ['경기 ID·결과·점수', '기간이 지나도 유지해 중복 저장을 막고 경기 통계를 보존합니다.'],
+            ['일별 확정 통계와 최소 참조 키', '장기 보존하며 신규 회선 판정과 중복 방지에 사용합니다.'],
+            [
+                '저장소 운영 기록',
+                '일별 용량은 ' + p.sampleDays + '일, 정리 이력은 ' + p.cleanupHistoryDays + '일 보관합니다.',
+            ],
+        ]) {
+            const group = node('div');
+            group.append(node('dt', '', kind), node('dd', '', rule));
+            targets.append(group);
+        }
+        const status = node('strong', 'rollupStatus', rollupStates[r.status] ?? '상태 확인 필요');
+        status.dataset.state = r.status;
+        const heading = node('h3', '', '일별 통계 검증과 정리');
+        heading.append(status);
         area.append(
+            node('h3', '', '보관 원칙'),
+            text(
+                'GameKit 수집 서버가 집계와 검증, 정리를 담당합니다. 월드에서 정보를 조회해도 데이터는 변경되지 않습니다.',
+            ),
+            node('h3', '', '대상별 보관 기간'),
+            targets,
+            heading,
+            text(
+                '게임과 세션 시작일(한국 시간)을 기준으로 묶습니다. 해당 날짜가 끝나고 마지막 묶음까지 수신한 뒤 ' +
+                    r.rawDays +
+                    '일이 지나야 검증합니다.',
+            ),
+            text(
+                '빌드와 집계 대상별로 건수, 플레이 시간, 이벤트와 경기 기록을 원본에 대조합니다. 일치하면 통계와 최소 참조 키를 보존하면서 세션 상세와 이벤트 묶음을 함께 정리합니다.',
+            ),
+            grid([
+                ['최근 점검 (KST)', timestamp(r.lastCheckedAt)],
+                ['최근 확정 (KST)', timestamp(r.lastVerifiedAt)],
+                ['마지막 확정일', r.lastDay ?? '기록 없음'],
+                ['게임별 일수 합계', decimal.format(r.days) + '일'],
+                ['확정 세션', count(r.sessionCount)],
+                ['확정 전송 묶음', count(r.batchCount)],
+                ['확정 이벤트', count(r.eventCount)],
+            ]),
+            node('h3', '', '정리를 미루거나 중단하는 경우'),
+            text(
+                '보관 중인 리플레이나 미확정 자료가 있으면 정리를 미룹니다. 대조 중 원본이 바뀌거나 검증 또는 저장에 실패해도 원본을 남깁니다. 확정된 날짜는 재전송해도 중복 집계하지 않습니다.',
+            ),
+            node('h3', '', '용량이 부족할 때의 리플레이 정리'),
             grid([
                 ['용량 경고', size(p.warningBytes)],
                 ['본문 정리 시작', size(p.cleanupBytes)],
                 ['신규 본문 저장 중단', size(p.emergencyBytes)],
                 ['정리 종료 및 저장 재개', size(p.targetBytes) + ' 이하'],
             ]),
-            text(
-                '수신 시각부터 최대 ' +
-                    p.retentionDays +
-                    '일 보관하며 ' +
-                    p.intervalMinutes +
-                    '분마다 점검합니다. 1 MB는 1,000,000바이트입니다.',
-            ),
+            text('D1 사용량은 ' + p.intervalMinutes + '분마다 점검합니다. 1 MB는 1,000,000바이트입니다.'),
             text(
                 '만료된 본문부터 정리합니다. 정리 기준에 도달하면 게임에 관계없이 수신 시각이 가장 이른 본문부터 지우므로 보관 기간이 짧아질 수 있습니다.',
             ),
             text(
-                '각 묶음을 지운 뒤 실제 사용량을 다시 확인합니다. 목표에 도달할 때까지 정리와 저장 중단 상태를 유지합니다. 경기 ID와 결과, 점수, 일반 통계는 보존합니다.',
+                '각 묶음을 지운 뒤 다시 측정합니다. 정리할 본문이 없거나 용량이 줄지 않으면 추가 삭제를 멈추고 알립니다. 정리와 저장 중단 상태는 목표에 도달해야 해제되며 세션과 이벤트의 보관 기한은 그대로 유지합니다.',
             ),
         );
         return area;
