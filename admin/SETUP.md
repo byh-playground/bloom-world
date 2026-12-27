@@ -10,9 +10,9 @@
 
 ## 배포 확인
 
-Cloudflare의 `bloom-metrics`에 GameKit 0.75.0 이상의 `MetricsReader` 진입점이 필요합니다. World는 서비스 바인딩으로만 집계와 리플레이를 읽습니다. World에 수집 DB나 조회 키를 복제하지 않습니다.
+Cloudflare의 `bloom-metrics`에 GameKit 0.77.0과 [기록 환경 조회 변경](https://github.com/byh-playground/bloom-gamekit/pull/405)이 포함된 `MetricsReader` 진입점이 필요합니다. World는 서비스 바인딩으로만 집계와 리플레이를 읽습니다. World에 수집 DB나 조회 키를 복제하지 않습니다.
 
-관리자 화면 빌드에는 형제 폴더의 `bloom-takraw`와 `bloom-gamekit` 전체 Git 이력(게임킷 dist 포함), GameKit 고정 npm 의존성이 필요합니다. 위치는 `TAKRAW_REPO`, `GAMEKIT_REPO`로 지정할 수 있습니다. `node admin/stage.mjs --verify`로 지원 버전별 재현을 점검합니다. `--check`는 게임 저장소 없이 실행하는 관리 설정 CI 전용입니다.
+관리자 화면은 각 게임이 게시한 재생 패키지를 선택 시점에 조회합니다. 별도 게임 체크아웃이나 물리 엔진 없이 월드만으로 빌드합니다. [재생 규격](../management/replay.md)을 참고하세요.
 
 저장소 루트에서 `node admin/stage.mjs` 실행 후 `npx --yes wrangler@4.171.0 deploy --config admin/wrangler.jsonc`로 게시합니다. GitHub 요청은 리디렉션을 거부하므로 `fetch_redirect_error` 호환 설정이 필요합니다. 공개 관리 화면과 Worker의 정적 파일을 함께 갱신합니다. 배포 후 `/health`와 실제 로그인을 별도로 확인합니다.
 

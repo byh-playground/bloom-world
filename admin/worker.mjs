@@ -28,10 +28,11 @@ const security = {
 async function handle(req, env, ctx) {
     const { pathname: path, origin: host } = new URL(req.url);
     const headers = new Headers(security);
-    if (path === '/metrics' || path.startsWith('/assets/takraw/')) {
+    if (path === '/assets/replay-sandbox.html') {
+        headers.set('x-frame-options', 'SAMEORIGIN');
         headers.set(
             'content-security-policy',
-            security['content-security-policy'] + "; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'",
+            "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts",
         );
     }
     const json = (v, status = 200) => Response.json(v, { headers, status });

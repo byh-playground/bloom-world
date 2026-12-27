@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+    <meta charset="utf-8" />
+    <meta
+        http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>격리된 경기 재생</title>
+    <script>
+        // Only the authenticated host creates this opaque-origin sandbox. Untrusted
+        // game code runs in a dedicated worker without DOM, network or session access.
+        addEventListener(
+            'message',
+            (event) => {
+                if (parent === window || event.source !== parent || !event.ports[0]) return;
+                const port = event.ports[0];
+                const fail = () => port.postMessage({ protocol: 1, type: 'error', code: 'worker' });
+                try {
+                    const { sources, record } = event.data;
+                    const url = URL.createObjectURL(
+                        new Blob(
+                            sources.flatMap((file) => [file, '\n;\n']),
+                            { type: 'text/javascript' },
+                        ),
+                    );
+                    const worker = new Worker(url);
+                    URL.revokeObjectURL(url);
+                    worker.onerror = fail;
+                    worker.onmessage = ({ data }) => {
+                        const transfer = data?.bitmap instanceof ImageBitmap ? [data.bitmap] : [];
+                        port.postMessage(data, transfer);
+                    };
+                    port.onmessage = ({ data }) => worker.postMessage(data);
+                    worker.postMessage({ protocol: 1, type: 'open', record });
+                } catch {
+                    fail();
+                }
+            },
+            { once: true },
+        );
+    </script>
+</html>
