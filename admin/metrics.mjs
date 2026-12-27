@@ -58,8 +58,8 @@ export async function metricsResource(path, params, reader, catalog, policy) {
         required(id.length > 0 && id.length <= 64, 400, '경기 ID를 확인하세요.');
         const match = await read(() => reader.replay({ game, id }));
         required(match && match.id === id, 404, '리플레이를 찾을 수 없습니다.');
-        const { mode, build, recordedAt, replay } = match;
-        return { id, mode, build, recordedAt, replay };
+        const { mode, build, recordedAt, recordedEngine, replay } = match;
+        return { id, mode, build, recordedAt, recordedEngine, replay };
     }
     if (replays) {
         const audience = params.get('audience') ?? 'users';
@@ -72,7 +72,14 @@ export async function metricsResource(path, params, reader, catalog, policy) {
         const page = await read(() => reader.listReplays({ game, days: Number(days), audience, build, cursor }));
         required(page.error !== 'cursor', 400, '목록을 처음부터 다시 조회하세요.');
         return {
-            items: page.items.map(({ id, mode, build, recordedAt, bytes }) => ({ id, mode, build, recordedAt, bytes })),
+            items: page.items.map(({ id, mode, build, recordedAt, recordedEngine, bytes }) => ({
+                id,
+                mode,
+                build,
+                recordedAt,
+                recordedEngine,
+                bytes,
+            })),
             nextCursor: page.nextCursor,
         };
     }

@@ -1,4 +1,4 @@
-import { timeline } from './timeline.js';
+import { checkTimeline, loadPlayer } from './replay-provider.js';
 
 function el(tag, text) {
     const node = document.createElement(tag);
@@ -8,57 +8,9 @@ function el(tag, text) {
 function clock(time) {
     return Math.floor(time / 60) + ':' + String(Math.floor(time % 60)).padStart(2, '0');
 }
-function describe(event, takraw) {
-    const { data, action, player } = event;
-    const prefix = 'P' + player + ' · ';
-    if (takraw) {
-        if (action) {
-            const command = { 1: '점프', 2: '발차기', 4: '재시작', 6: '발차기 해제' }[data[0]];
-            if (command)
-                return (
-                    prefix +
-                    command +
-                    (data[0] === 6 && data.length >= 3 ? ' · ' + (data[1] + 256 * data[2]) + 'ms' : '')
-                );
-        } else if (data.length === 5) {
-            const [x, y, buttons, ax, ay] = new Int8Array(data);
-            return (
-                prefix +
-                '이동 (' +
-                x +
-                ', ' +
-                y +
-                ') · 조준 (' +
-                ax +
-                ', ' +
-                ay +
-                ')' +
-                (buttons & 1 ? ' · 점프' : '') +
-                (buttons & 2 ? ' · 발차기' : '')
-            );
-        }
-    }
-    return (
-        prefix +
-        (action ? '명령 ' : '입력 ') +
-        Array.from(data.subarray(0, 12), (n) => n.toString(16).padStart(2, '0')).join(' ') +
-        (data.length > 12 ? ' …' : '')
-    );
-}
-
-export function mountReplay(container, gameId, record) {
-    let track;
-    try {
-        track = timeline(record.replay);
-    } catch {
-        container.replaceChildren(
-            el('p', '이 기록은 시간축 재생을 지원하지 않거나 불완전합니다. 원본은 JSON으로 확인할 수 있습니다.'),
-        );
-        return () => {};
-    }
+function controls(container, track, onSeek) {
     const { seconds, events } = track;
-    const court = el('div'),
-        controls = el('div'),
+    const controls = el('div'),
         details = el('div'),
         bars = el('canvas');
     controls.className = 'playControls';
@@ -92,7 +44,7 @@ export function mountReplay(container, gameId, record) {
     bars.height = 42;
     bars.className = 'playBars';
     range.className = 'playRange';
-    container.append(court, caption, bars, range, controls, details);
+    container.append(caption, bars, range, controls, details);
     const ctx = bars.getContext('2d');
     const counts = new Uint32Array(175);
     const markers = new Set();
@@ -126,12 +78,9 @@ export function mountReplay(container, gameId, record) {
         return l;
     }
     let elapsed = 0,
-        adapter = null,
-        disposed = false,
         frame = 0,
         last = 0,
-        shown = -1,
-        isTakraw = false;
+        shown = -1;
     function seek(t) {
         elapsed = Math.max(0, Math.min(t, seconds));
         range.value = String(elapsed);
@@ -140,14 +89,14 @@ export function mountReplay(container, gameId, record) {
         ctx.drawImage(chart, 0, 0);
         ctx.fillStyle = '#281c74';
         ctx.fillRect(Math.min(697, (700 * elapsed) / seconds), 0, 3, 42);
-        adapter?.seek(elapsed);
+        onSeek(elapsed);
         const i = upper(events, elapsed) - 1;
         if (i === shown) return;
         shown = i;
         details.replaceChildren(
             ...events.slice(Math.max(0, i - 2), i + 1).map((e) => {
                 const row = el('div');
-                row.append(el('small', clock(e.time) + ' · ' + e.tick + '틱'), el('span', describe(e, isTakraw)));
+                row.append(el('small', clock(e.time) + ' · ' + e.tick + '틱'), el('span', e.label));
                 return row;
             }),
         );
@@ -187,32 +136,132 @@ export function mountReplay(container, gameId, record) {
         seek((e.offsetX / bars.clientWidth) * seconds);
     };
     document.addEventListener('visibilitychange', pause);
-    const unsupported = '이 빌드는 입력 시간축만 지원합니다.';
-    court.textContent = unsupported;
-    if (gameId === 'bloom-takraw') {
-        court.textContent = '경기 화면을 준비하고 있습니다.';
-        import('./takraw/index.js')
-            .then(({ supportsTakraw, mountTakraw }) => {
-                if (disposed) return;
-                if (!supportsTakraw(record.build)) {
-                    court.textContent = unsupported;
-                    return;
-                }
-                isTakraw = /^0\.(31|32)\./.test(record.build);
-                shown = -1;
-                court.replaceChildren();
-                adapter = mountTakraw(court, record);
-                seek(elapsed);
-            })
-            .catch(() => {
-                if (!disposed) court.textContent = '경기 화면을 준비하지 못했습니다. 입력 시간축을 확인하세요.';
-            });
-    }
     seek(0);
     return () => {
-        disposed = true;
         pause();
         document.removeEventListener('visibilitychange', pause);
-        adapter?.dispose();
+    };
+}
+
+// The dashboard never decodes game commands or loads a game script into the page.
+export function mountReplay(container, game, record) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let port,
+        stopControls,
+        ready = false,
+        waiting = false,
+        pending,
+        ended = false;
+    const screen = el('canvas'),
+        status = el('p', '게임 재생 모듈을 확인하고 있습니다.');
+    screen.hidden = true;
+    screen.className = 'replayScreen';
+    screen.setAttribute('role', 'img');
+    screen.setAttribute('aria-label', '검증된 경기 화면');
+    const info = el('div', '기록 빌드 ' + record.build + ' · 기록 환경 ' + (record.recordedEngine || '미확인'));
+    info.className = 'replayVersions';
+    const box = el('iframe');
+    box.hidden = true;
+    box.setAttribute('sandbox', 'allow-scripts');
+    box.title = '격리된 경기 재생';
+    container.append(info, screen, status);
+    const timer = setTimeout(() => fail('재생 준비 시간이 초과됐습니다.'), 120000);
+    function close() {
+        ended = true;
+        clearTimeout(timer);
+        port?.close();
+        box.remove();
+    }
+    function fail(text) {
+        if (signal.aborted || ended) return;
+        close();
+        screen.hidden = true;
+        status.textContent = text + (stopControls ? ' 입력 시간축은 확인할 수 있습니다.' : '');
+    }
+    function seek(seconds) {
+        if (ended) return;
+        if (!ready || waiting) {
+            pending = seconds;
+            return;
+        }
+        waiting = true;
+        pending = undefined;
+        port.postMessage({ protocol: 1, type: 'seek', seconds });
+    }
+    function handle({ data }) {
+        if (ended || signal.aborted) return;
+        if (data?.protocol !== 1) return fail('재생 규격이 일치하지 않습니다.');
+        if (data.type === 'error')
+            return fail(
+                data.code === 'hash'
+                    ? '저장된 최종 상태와 재현 결과가 다릅니다. 기록 당시와 같은 브라우저 버전에서 다시 확인하세요.'
+                    : '게임에서 이 기록을 재생할 수 없습니다.',
+            );
+        if (data.type === 'timeline' && !stopControls && checkTimeline(data)) {
+            stopControls = controls(container, data, seek);
+            status.textContent = '게임에서 저장된 결과와 재현 결과를 대조하고 있습니다.';
+            if (data.truncated) info.append(el('strong', '일부 구간만 저장된 기록'));
+            return;
+        }
+        if (data.type === 'ready' && stopControls && !ready && typeof data.legend === 'string') {
+            status.textContent = '최종 상태 일치 · ' + data.legend.slice(0, 260);
+            ready = true;
+            waiting = true;
+            return;
+        }
+        if (data.type === 'frame' && ready && waiting && data.bitmap instanceof ImageBitmap) {
+            const { bitmap } = data;
+            if (!bitmap.width || !bitmap.height || bitmap.width > 4096 || bitmap.height > 4096) {
+                bitmap.close();
+                return fail('화면 크기가 지원 범위를 벗어났습니다.');
+            }
+            clearTimeout(timer);
+            if (screen.width !== bitmap.width) screen.width = bitmap.width;
+            if (screen.height !== bitmap.height) screen.height = bitmap.height;
+            screen.getContext('2d').drawImage(bitmap, 0, 0);
+            bitmap.close();
+            screen.hidden = false;
+            waiting = false;
+            if (pending !== undefined) seek(pending);
+            return;
+        }
+        fail('재생 모듈에서 잘못된 응답을 받았습니다.');
+    }
+    function metadata(build) {
+        if (ended || signal.aborted) return;
+        info.replaceChildren(
+            ...[
+                '기록 빌드 ' + record.build,
+                '기록 환경 ' + (record.recordedEngine || '미확인'),
+                '제품 ' + (build.productVersion ?? '특정 불가'),
+                '시뮬레이션 ' + (build.simulationVersion ?? '미기록'),
+                '재생 원본 ' + build.revision.slice(0, 8),
+                '게임킷 ' + build.sdk.slice(0, 8),
+            ].map((t) => el('span', t)),
+        );
+    }
+    loadPlayer(game, record.build, AbortSignal.any([signal, AbortSignal.timeout(30000)]), metadata)
+        .then((sources) => {
+            if (ended || signal.aborted) return;
+            box.onload = () => {
+                if (ended || signal.aborted) return;
+                const channel = new MessageChannel();
+                port = channel.port1;
+                port.onmessage = handle;
+                box.contentWindow.postMessage(
+                    { record: { mode: record.mode, build: record.build, replay: record.replay }, sources },
+                    '*',
+                    [channel.port2, ...sources],
+                );
+            };
+            box.src = './assets/replay-sandbox.html';
+            container.append(box);
+        })
+        .catch(() => fail('이 빌드의 재생 모듈을 확인할 수 없습니다. 게임의 배포 상태를 확인하세요.'));
+    return () => {
+        controller.abort();
+        close();
+        stopControls?.();
     };
 }

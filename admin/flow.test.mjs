@@ -500,6 +500,7 @@ test('리플레이 목록과 단일 경기의 권한·범위·원본 분리', as
         mode: 'online',
         build: 'v1',
         recordedAt: 2000,
+        recordedEngine: 'Chromium 156',
         bytes: 300,
         replay: { players: ['P1'] },
         ip_key: 'server-only',
@@ -526,9 +527,11 @@ test('리플레이 목록과 단일 경기의 권한·범위·원본 분리', as
     const list = await api(route + '?audience=users&days=30');
     assert.equal(calls.at(-1).days, 30);
     assert.equal(list.items[0].id, id);
+    assert.equal(list.items[0].recordedEngine, 'Chromium 156');
     assert.equal(list.items[0].replay, undefined);
     assert.equal(list.items[0].ip_key, undefined);
     const detail = await api(route + '/' + encodeURIComponent(id));
+    assert.equal(detail.recordedEngine, 'Chromium 156');
     assert.deepEqual(detail.replay, match.replay);
     assert.equal(detail.ip_key, undefined);
     db.permission = 'read';

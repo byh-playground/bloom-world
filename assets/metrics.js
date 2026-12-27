@@ -255,7 +255,8 @@ async function openReplay(gameId, item, button) {
             signal,
         });
         if (signal.aborted) return;
-        if (record.id !== item.id || record.replay == null) throw Error('잘못된 경기 기록');
+        if (record.id !== item.id || record.build !== item.build || record.replay == null)
+            throw Error('잘못된 경기 기록');
         download.onclick = () => downloadRecord(gameId, record);
         download.hidden = false;
         const { mountReplay } = await import('./replay.js');
@@ -273,7 +274,16 @@ function replayChoice(gameId, item) {
     const bytes = item.bytes < 1024 ? number.format(item.bytes) + ' B' : (item.bytes / 1024).toFixed(1) + ' KiB';
     const details = node('span');
     details.append(node('strong', item.mode), node('span', bytes));
-    button.append(details, node('small', recordedTime.format(item.recordedAt) + ' · ' + item.build));
+    button.append(
+        details,
+        node(
+            'small',
+            recordedTime.format(item.recordedAt) +
+                ' · 기록 빌드 ' +
+                item.build +
+                (item.recordedEngine ? ' · ' + item.recordedEngine : ''),
+        ),
+    );
     button.onclick = () => openReplay(gameId, item, button);
     return button;
 }

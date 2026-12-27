@@ -463,3 +463,22 @@ details {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
 }
+
+.replayScreen {
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+}
+.replayVersions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 12px 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+.replayVersions span {
+    padding: 4px 8px;
+    background: var(--pale);
+    border-radius: 6px;
+}

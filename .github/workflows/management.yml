@@ -32,7 +32,7 @@ jobs:
           node --check assets/dashboard.js
           node --check assets/metrics.js
           node --check assets/replay.js
-          node --test admin/timeline.test.mjs
+          node --test admin/replay-provider.test.mjs
           test -s wiki/index.html
           test -s playground/bloom-game.schema.json
           node management/scripts/status.mjs --check
