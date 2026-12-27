@@ -4,6 +4,11 @@ const $ = (id) => document.getElementById(id);
 const game = $('game');
 const audience = $('audience');
 const days = $('days');
+const day = $('day');
+const periodNote = $('periodNote');
+const recentNote = periodNote.textContent;
+const archiveOption = new Option('일별 확정 통계', 'archive');
+const archiveRanges = new Map();
 const build = $('build');
 const query = $('query');
 const message = $('message');
@@ -345,18 +350,52 @@ function fail(error, retry) {
 }
 
 let appliedFilters;
+function selectPeriod() {
+    const range = archiveRanges.get(game.value);
+    if (range) {
+        if (!archiveOption.isConnected) days.append(archiveOption);
+        day.min = range.firstDay;
+        day.max = range.lastDay;
+        day.value = range.lastDay;
+    } else {
+        if (days.value === archiveOption.value) days.value = '7';
+        archiveOption.remove();
+        day.value = '';
+    }
+}
+
 async function load() {
     activeRequest?.abort();
+    appliedFilters = null;
     const controller = new AbortController();
     activeRequest = controller;
     clearReport();
     const url = new URL(location.href);
     url.searchParams.set('game', game.value);
     history.replaceState(null, '', url);
-    const params = new URLSearchParams({ days: days.value });
+    const archive = days.value === archiveOption.value;
+    $('archiveDate').hidden = !archive;
+    day.disabled = !archive;
+    query.classList.toggle('archive', archive);
+    periodNote.textContent = recentNote;
+    if (archive) {
+        clearReplays();
+        periodNote.textContent =
+            '조회 범위 · ' +
+            (day.min === day.max ? day.min : day.min + ' ~ ' + day.max) +
+            ' (KST). 하루씩 조회하며 집계 대상은 확정 당시 기준입니다. 재방문은 이틀 이상 접속해야 집계되어 하루 통계에서는 0입니다. 리플레이 본문은 제공되지 않습니다.';
+        if (!day.reportValidity()) {
+            message.textContent = '조회 범위 안의 날짜를 선택하세요.';
+            $('submit').disabled = false;
+            return;
+        }
+    } else if (archiveRanges.has(game.value)) {
+        periodNote.textContent += ' 이전 기록을 보려면 기간에서 ‘일별 확정 통계’를 선택하세요.';
+    }
+    const params = new URLSearchParams(archive ? { day: day.value } : { days: days.value });
     if (build.value.trim()) params.set('build', build.value.trim());
     appliedFilters = params;
-    loadReplays(game.value, params);
+    if (!archive) loadReplays(game.value, params);
     $('submit').disabled = true;
     message.textContent = '게임 지표를 불러오는 중입니다.';
     try {
@@ -367,7 +406,10 @@ async function load() {
         data = response;
         render();
     } catch (error) {
-        if (!controller.signal.aborted) fail(error, load);
+        if (controller.signal.aborted) return;
+        if (archive && error.status === 404) {
+            message.textContent = '선택한 날짜와 버전에 확정된 통계가 없습니다.';
+        } else fail(error, load);
     } finally {
         if (activeRequest === controller) $('submit').disabled = false;
     }
@@ -380,6 +422,9 @@ async function init() {
         const { projects } = await api('metrics');
         const requested = new URLSearchParams(location.search).get('game');
         const enabled = projects.filter((p) => p.enabled);
+        for (const project of enabled) {
+            if (project.firstDay && project.lastDay) archiveRanges.set(project.id, project);
+        }
         if (!enabled.length) {
             message.textContent = '지표 수집 서버에 연결된 게임이 없습니다.';
             return;
@@ -401,6 +446,7 @@ async function init() {
             return;
         }
         game.value = requested || enabled[0].id;
+        selectPeriod();
         await load();
     } catch (error) {
         fail(error, init);
@@ -413,14 +459,18 @@ query.onsubmit = (event) => {
 };
 game.onchange = () => {
     build.value = '';
+    selectPeriod();
     load();
 };
 days.onchange = () => {
     if (game.value) load();
 };
+day.onchange = () => {
+    if (game.value) load();
+};
 audience.onchange = () => {
     render();
-    if (game.value && appliedFilters) loadReplays(game.value, appliedFilters);
+    if (game.value && appliedFilters?.has('days')) loadReplays(game.value, appliedFilters);
 };
 window.addEventListener('pagehide', () => {
     activeRequest?.abort();

@@ -49,6 +49,20 @@ h2 {
     align-items: end;
     padding-block: 18px;
 }
+#periodNote {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: -4px;
+}
+#day {
+    width: 100%;
+}
+@media (min-width: 961px) {
+    #query.archive {
+        grid-template-columns: 1.25fr minmax(138px, 1fr) minmax(158px, 1fr) 1fr 1fr auto;
+    }
+}
 #report,
 #replays,
 #message:not(:empty) {
@@ -335,6 +349,12 @@ details {
     #query label:first-child {
         grid-column: 1 / -1;
     }
+    #query.archive {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    #query.archive label:first-child {
+        grid-column: auto;
+    }
     #summary {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -350,9 +370,17 @@ details {
     }
 }
 @media (max-width: 610px) {
+    #query.archive,
     #query,
     #summary {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    #query.archive label:first-child,
+    #query.archive #submit {
+        grid-column: 1 / -1;
+    }
+    #query.archive :is(#days, #day) {
+        padding-inline: 6px;
     }
     #submit {
         align-self: end;
@@ -392,6 +420,12 @@ details {
 @media (max-width: 450px) {
     #contexts {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 370px) {
+    #query.archive label:nth-child(2),
+    #query.archive #archiveDate {
+        grid-column: 1 / -1;
     }
 }
 

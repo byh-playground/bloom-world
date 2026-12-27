@@ -44,6 +44,10 @@
                         <option value="90">최근 90일</option>
                     </select></label
                 >
+                <label id="archiveDate" hidden>
+                    확정 통계 날짜
+                    <input id="day" type="date" required disabled />
+                </label>
                 <label
                     >집계 대상<select id="audience">
                         <option value="users">일반 플레이</option>
@@ -62,6 +66,7 @@
                         spellcheck="false"
                 /></label>
                 <button id="submit" type="submit" class="primary">조회</button>
+                <p id="periodNote">원본 통계는 한국 시간 기준 오늘을 포함해 최근 90일까지 조회할 수 있습니다.</p>
             </form>
             <noscript>게임 지표를 조회하려면 자바스크립트를 켜 주세요.</noscript>
             <div id="message" role="status" aria-live="polite">연결된 게임을 불러오는 중입니다.</div>
@@ -139,7 +144,7 @@
                 </section>
             </div>
             <footer>
-                <span>BLOOM WORLD <small>v0.7.0</small></span
+                <span>BLOOM WORLD <small>v0.8.0</small></span
                 ><a href="./">대시보드로 돌아가기</a>
             </footer>
         </main>

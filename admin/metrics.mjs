@@ -19,7 +19,7 @@ export async function metricsResource(path, params, reader, catalog, policy) {
     required(list || games.some((p) => p.id === game), 404, '게임을 찾을 수 없습니다.');
     const [, , , , resource, key] = path.split('/');
     const replays = resource === 'replays';
-    const fields = replays ? ['days', 'build', 'cursor', 'audience'] : ['days', 'build'];
+    const fields = replays ? ['days', 'build', 'cursor', 'audience'] : ['days', 'day', 'build'];
     required(
         [...params.keys()].every(
             (keyName) => !list && !key && fields.includes(keyName) && params.getAll(keyName).length === 1,
@@ -27,7 +27,19 @@ export async function metricsResource(path, params, reader, catalog, policy) {
         400,
         '조회 조건을 확인하세요.',
     );
-    const days = params.get('days') ?? '7';
+    const day = params.get('day');
+    if (day !== null) {
+        const start = Date.parse(day + 'T00:00:00Z');
+        required(
+            !params.has('days') &&
+                /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+                Number.isFinite(start) &&
+                new Date(start).toISOString().slice(0, 10) === day,
+            400,
+            '확정 날짜를 확인하세요.',
+        );
+    }
+    const days = day !== null ? '1' : (params.get('days') ?? '7');
     const build = params.get('build');
     required(
         /^(?:[1-9]|[1-8][0-9]|90)$/.test(days) && (build === null || (build.length <= 64 && build.trim().length > 0)),
@@ -36,6 +48,8 @@ export async function metricsResource(path, params, reader, catalog, policy) {
     );
     const enabled = new Set(await read(() => reader.games()));
     if (list) {
+        const { games: ranges } = await read(() => reader.retention());
+        const dates = new Map(ranges.map((item) => [item.game, item]));
         return {
             projects: games
                 .map((p) => ({
@@ -43,6 +57,8 @@ export async function metricsResource(path, params, reader, catalog, policy) {
                     title: p.title,
                     group: classify(p, policy),
                     enabled: enabled.has(p.id),
+                    firstDay: enabled.has(p.id) ? (dates.get(p.id)?.firstDay ?? null) : null,
+                    lastDay: enabled.has(p.id) ? (dates.get(p.id)?.lastDay ?? null) : null,
                 }))
                 .sort((a, b) => Number(b.enabled) - Number(a.enabled)),
         };
@@ -83,7 +99,20 @@ export async function metricsResource(path, params, reader, catalog, policy) {
             nextCursor: page.nextCursor,
         };
     }
-    const { stats, daily } = await read(() => reader.report({ game, days: Number(days), build }));
+    const result = await read(() =>
+        day !== null ? reader.archive({ game, day, build }) : reader.report({ game, days: Number(days), build }),
+    );
+    if (day !== null) required(result, 404, '선택한 날짜와 버전에 확정된 통계가 없습니다.');
+    const { stats, daily } = result;
+    if (day !== null)
+        required(
+            stats?.since === Date.parse(day + 'T00:00:00+09:00') &&
+                daily?.since === stats.since &&
+                Array.isArray(daily?.daily) &&
+                daily.daily.every((row) => row.day === day),
+            502,
+            '확정 날짜가 일치하지 않습니다.',
+        );
     required(
         [stats, daily].every((item) => item?.game === game && item.days === Number(days) && item.build === build) &&
             !stats.owner?.keys &&
@@ -98,6 +127,10 @@ export async function metricsResource(path, params, reader, catalog, policy) {
 export async function storageResource(reader, resource, catalog) {
     required(reader, 503, '저장소 연결을 확인하세요.');
     const result = await read(() => reader.storage(resource));
+    if (resource === 'retention') {
+        const { games, ...rollup } = await read(() => reader.retention());
+        return { ...result, rollup };
+    }
     if (resource !== 'projects') return result;
     const enabled = new Set(await read(() => reader.games()));
     const names = new Map(catalog.projects.filter((p) => p.type === 'game').map((p) => [p.id, p.title]));
@@ -110,6 +143,7 @@ export async function storageResource(reader, resource, catalog) {
                 title,
                 logicalBytes: 0,
                 replayBytes: 0,
+                archiveBytes: 0,
                 sessionBytes: 0,
                 eventBytes: 0,
                 matchBytes: 0,

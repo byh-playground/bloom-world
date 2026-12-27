@@ -451,6 +451,7 @@ test('지표는 소유자 전용이며 등록된 게임의 집계만 읽는다',
     const { db, api, login, request } = fixture(t);
     const calls = [];
     env.METRICS = {
+        retention: async () => ({ rawDays: 90, games: [] }),
         games: async () => ['demo', 'gamekit-example', 'foundation'],
         report: async (query) => {
             calls.push(query);
@@ -506,6 +507,7 @@ test('리플레이 목록과 단일 경기의 권한·범위·원본 분리', as
         ip_key: 'server-only',
     };
     env.METRICS = {
+        retention: async () => ({ rawDays: 90, games: [] }),
         games: async () => ['demo'],
         listReplays: async (query) => {
             calls.push(query);
@@ -543,6 +545,7 @@ test('저장소는 관리자 전용 읽기이며 앱 권한과 메서드 검사�
     const { db, api, request, login } = fixture(t);
     const calls = [];
     env.METRICS = {
+        retention: async () => ({ rawDays: 90, games: [] }),
         games: async () => ['demo', 'tower', 'example'],
         storage: async (resource) => {
             calls.push(resource);
@@ -590,5 +593,60 @@ test('저장소는 관리자 전용 읽기이며 앱 권한과 메서드 검사�
     assert.doesNotMatch(JSON.stringify(failure), /private backend/);
     db.permission = 'read';
     await api('storage', undefined, 403);
+    assert.deepEqual(db.writes, []);
+});
+
+test('확정일 자료는 기존 관리자에게만 표시하고 날짜와 빌드를 검증한다', async (t) => {
+    const { api, login, db } = fixture(t);
+    const calls = [];
+    const day = '2024-02-29';
+    const since = Date.parse(day + 'T00:00:00+09:00');
+    env.METRICS = {
+        games: async () => ['demo'],
+        retention: async () => ({
+            rawDays: 90,
+            status: 'verified',
+            games: [
+                { game: 'demo', firstDay: day, lastDay: day },
+                { game: 'tower', firstDay: day, lastDay: day },
+            ],
+        }),
+        storage: async () => ({ retentionDays: 30 }),
+        archive: async (query) => {
+            calls.push(query);
+            if (query.build === 'missing') return null;
+            const meta = { game: query.game, build: query.build, since, days: 1 };
+            return {
+                stats: meta,
+                daily: { ...meta, daily: [{ day: query.build === 'bad' ? '2024-02-28' : query.day }] },
+            };
+        },
+    };
+    t.after(() => {
+        delete env.METRICS;
+    });
+    const path = 'projects/demo/metrics?day=';
+    await api(path + day, undefined, 401);
+    await login();
+    const list = await api('metrics');
+    assert.deepEqual(
+        list.projects.map((p) => [p.id, p.firstDay, p.lastDay]),
+        [
+            ['demo', day, day],
+            ['tower', null, null],
+        ],
+    );
+    assert.deepEqual((await api('storage/retention')).rollup, { rawDays: 90, status: 'verified' });
+    for (const param of ['', '2025-02-29', '2025-13-01', day + '&days=1', day + '&day=' + day])
+        await api(path + param, undefined, 400);
+    await api('projects/demo/replays?day=' + day, undefined, 400);
+    await api('projects/tower/metrics?day=' + day, undefined, 404);
+    assert.equal(calls.length, 0);
+    assert.equal((await api(path + day + '&build=v1')).stats.since, since);
+    assert.deepEqual(calls[0], { game: 'demo', day, build: 'v1' });
+    await api(path + day + '&build=missing', undefined, 404);
+    await api(path + day + '&build=bad', undefined, 502);
+    db.permission = 'read';
+    await api(path + day, undefined, 403);
     assert.deepEqual(db.writes, []);
 });
