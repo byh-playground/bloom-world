@@ -30,6 +30,7 @@ jobs:
       - name: Validate scope without contacting child repositories
         run: |
           node --check assets/dashboard.js
+          node --check assets/storage.js
           node --check assets/metrics.js
           node --check assets/replay.js
           node --test admin/replay-provider.test.mjs

@@ -538,3 +538,57 @@ test('리플레이 목록과 단일 경기의 권한·범위·원본 분리', as
     await api(route + '/' + encodeURIComponent(id), undefined, 403);
     assert.deepEqual(db.writes, []);
 });
+
+test('저장소는 관리자 전용 읽기이며 앱 권한과 메서드 검사를 거친다', async (t) => {
+    const { db, api, request, login } = fixture(t);
+    const calls = [];
+    env.METRICS = {
+        games: async () => ['demo', 'tower', 'example'],
+        storage: async (resource) => {
+            calls.push(resource);
+            if (resource === 'projects')
+                return {
+                    projects: [
+                        { id: 'demo', replayBytes: 75 },
+                        { id: 'archived', replayBytes: 5 },
+                    ],
+                };
+            return { resource };
+        },
+    };
+    t.after(() => {
+        delete env.METRICS;
+    });
+    const paths = ['storage', 'storage/projects', 'storage/history', 'storage/retention', 'storage/cleanups'];
+    for (const path of paths) await api(path, undefined, 401);
+    await login();
+    for (const path of paths) await api(path, {}, 405);
+    await api('storage/cleanups?run=true', undefined, 400);
+    await api('storage/cleanup', undefined, 404);
+    assert.deepEqual(calls, []);
+    for (const path of paths) {
+        const res = await request('/api/' + path);
+        assert.equal(res.status, 200);
+        assert.match(res.headers.get('cache-control'), /no-store/);
+        const value = await res.json();
+        if (path.endsWith('/projects')) {
+            assert.deepEqual(
+                value.projects.map((p) => [p.title, p.replayBytes]),
+                [
+                    ['Demo', 75],
+                    ['archived', 5],
+                    ['Tower', 0],
+                ],
+            );
+        } else assert.equal(value.resource, path.split('/')[1] ?? 'summary');
+    }
+    assert.deepEqual(calls, ['summary', 'projects', 'history', 'retention', 'cleanups']);
+    env.METRICS.storage = async () => {
+        throw Error('private backend');
+    };
+    const failure = await api('storage', undefined, 502);
+    assert.doesNotMatch(JSON.stringify(failure), /private backend/);
+    db.permission = 'read';
+    await api('storage', undefined, 403);
+    assert.deepEqual(db.writes, []);
+});

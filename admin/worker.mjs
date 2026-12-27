@@ -93,6 +93,11 @@ async function handle(req, env, ctx) {
             const reads = [
                 '/api/session',
                 '/api/metrics',
+                '/api/storage',
+                '/api/storage/projects',
+                '/api/storage/history',
+                '/api/storage/retention',
+                '/api/storage/cleanups',
                 '/api/projects',
                 '/api/lifecycle-policies',
                 '/api/initiatives',

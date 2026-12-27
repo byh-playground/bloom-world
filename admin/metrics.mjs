@@ -93,3 +93,31 @@ export async function metricsResource(path, params, reader, catalog, policy) {
     );
     return { stats, daily };
 }
+
+// Queries cross the existing authenticated service binding. No maintenance method is exposed.
+export async function storageResource(reader, resource, catalog) {
+    required(reader, 503, '저장소 연결을 확인하세요.');
+    const result = await read(() => reader.storage(resource));
+    if (resource !== 'projects') return result;
+    const enabled = new Set(await read(() => reader.games()));
+    const names = new Map(catalog.projects.filter((p) => p.type === 'game').map((p) => [p.id, p.title]));
+    const projects = result.projects.map((row) => ({ ...row, title: names.get(row.id) ?? row.id }));
+    const included = new Set(projects.map((p) => p.id));
+    for (const [id, title] of names) {
+        if (!included.has(id) && enabled.has(id))
+            projects.push({
+                id,
+                title,
+                logicalBytes: 0,
+                replayBytes: 0,
+                sessionBytes: 0,
+                eventBytes: 0,
+                matchBytes: 0,
+                replayCount: 0,
+                oldestAt: null,
+                change7Bytes: null,
+                change30Bytes: null,
+            });
+    }
+    return { projects };
+}

@@ -1101,6 +1101,7 @@ dialog::backdrop {
     color: #6842c9;
 }
 #adminBar,
+#storageCard,
 #status:not(:empty) {
     padding: 13px 18px;
     border-radius: 14px;
