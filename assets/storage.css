@@ -1,0 +1,295 @@
+#storageCard,
+#storageReport {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+#storageCard {
+    --accent: #147458;
+    --light: #e8f8f2;
+    display: flex;
+    gap: 12px 20px;
+    align-items: center;
+    flex-wrap: wrap;
+    border-radius: 16px;
+}
+#storageCard[data-status='warning'],
+#storageCard[data-status='cleanup'] {
+    --accent: #925000;
+    --light: #fff2d9;
+    border-color: #f1d8a7;
+}
+#storageCard[data-status='emergency'] {
+    --accent: #ad3026;
+    --light: #ffedeb;
+    border-color: #edbeb8;
+}
+#storageCard h2 {
+    font-size: 16px;
+}
+#storageCard .icon {
+    color: var(--purple);
+}
+.storageState {
+    border-radius: 7px;
+    padding: 3px 8px;
+    color: var(--accent);
+    background: var(--light);
+    font-size: 12px;
+}
+.storageUsage,
+.storageInfo {
+    display: flex;
+    gap: 8px 16px;
+    align-items: center;
+    color: var(--muted);
+    font-size: 13px;
+}
+.storageUsage {
+    flex: 1 1 210px;
+    white-space: nowrap;
+}
+.storageUsage b {
+    color: var(--ink);
+    font-size: 15px;
+}
+.storageUsage progress {
+    flex: 1;
+    min-width: 50px;
+    width: 0;
+    height: 9px;
+    appearance: none;
+    background: var(--dim);
+    border-radius: 6px;
+    overflow: hidden;
+    border: 0;
+    accent-color: var(--accent);
+}
+.storageUsage progress::-webkit-progress-bar {
+    background: var(--dim);
+}
+.storageUsage progress::-webkit-progress-value {
+    background: var(--accent);
+    border-radius: 6px;
+}
+.storageUsage progress::-moz-progress-bar {
+    background: var(--accent);
+    border-radius: 6px;
+}
+.storageInfo small {
+    font-size: 12px;
+}
+#showStorage {
+    margin-left: auto;
+    min-height: 32px;
+}
+#storageCard > p {
+    flex: 1 1 auto;
+    font-size: 13px;
+    color: var(--muted);
+}
+#storageCard[data-status] > p {
+    flex-basis: 100%;
+    color: #984318;
+}
+#detail:has(#storageReport) {
+    width: min(940px, 95vw);
+    max-height: 90dvh;
+    scrollbar-gutter: stable;
+}
+#storageReport {
+    margin-top: 18px;
+    font-size: 14px;
+}
+#storageReport p {
+    margin: 7px 0;
+    font-size: 13px;
+}
+.storageOverview {
+    padding: 16px 20px;
+    background: var(--dim);
+    border-radius: 14px;
+}
+.storageOverview > strong {
+    color: var(--purple);
+}
+.storageOverview > p:first-of-type {
+    margin-top: 3px;
+}
+.storageGrid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 12px 0;
+}
+.storageGrid dt {
+    font-size: 12px;
+    color: #646985;
+}
+.storageGrid dd {
+    margin: 2px 0 0;
+    font-weight: 700;
+    font-size: 15px;
+}
+.storageTabs {
+    position: sticky;
+    top: -28px;
+    z-index: 1;
+    background: white;
+    display: flex;
+    gap: 8px;
+    margin: 16px 0;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--line);
+}
+.storageTabs button {
+    min-height: 42px;
+    padding: 8px 14px;
+    color: var(--muted);
+    font-weight: 650;
+    border-bottom: 3px solid transparent;
+}
+.storageTabs button:hover,
+.storageTabs button[aria-pressed='true'] {
+    color: var(--purple);
+    border-color: var(--purple);
+}
+.storageProject,
+.storageCleanup,
+.storageRow {
+    border-bottom: 1px solid var(--line);
+}
+.storageProject summary,
+.storageRow {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr 1fr;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 8px;
+    font-size: 13px;
+}
+.storageProject summary {
+    cursor: pointer;
+    list-style: none;
+}
+.storageProject summary::-webkit-details-marker {
+    display: none;
+}
+.storageProject summary strong::before {
+    display: inline-block;
+    content: '›';
+    margin-right: 9px;
+    color: var(--purple);
+    font-size: 17px;
+    line-height: 1;
+}
+.storageProject[open] summary strong::before {
+    transform: rotate(90deg);
+}
+.storageProject[open] summary,
+.storageProject summary:hover {
+    color: var(--purple);
+    background: var(--pale);
+    border-radius: 8px;
+}
+.storageProject .storageGrid {
+    padding: 0 10px;
+}
+.storageProject summary span,
+.storageRow span {
+    color: #5b607a;
+}
+.storageCleanup {
+    padding: 14px 0 3px;
+}
+.storageTrend {
+    display: block;
+    width: 100%;
+    height: 132px;
+    border-bottom: 1px solid var(--line);
+    background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 25%);
+    fill: #9480e7;
+}
+.storageTrend rect:hover,
+.storageTrend rect:last-child {
+    fill: var(--purple);
+}
+@media (max-width: 1020px) {
+    #storageCard {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 6px 16px;
+    }
+    #showStorage {
+        grid-area: 1/2;
+    }
+    #storageCard > p,
+    .storageUsage,
+    .storageInfo {
+        grid-column: 1/-1;
+    }
+    .storageInfo {
+        justify-content: space-between;
+        flex-wrap: wrap;
+    }
+    .storageUsage progress {
+        width: 100%;
+    }
+}
+@media (max-width: 700px) {
+    .storageGrid,
+    .storageProject summary,
+    .storageRow {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .storageOverview {
+        padding: 12px 14px;
+    }
+    .storageGrid dd {
+        font-size: 14px;
+    }
+    .storageTabs {
+        top: -18px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        border: 0;
+    }
+    .storageTabs button {
+        padding: 6px;
+        justify-content: center;
+        min-height: 38px;
+        font-size: 13px;
+        border-bottom: 0;
+        border-radius: 8px;
+        background: var(--dim);
+    }
+    .storageTabs button[aria-pressed='true'] {
+        background: var(--pale);
+    }
+    #detail:has(#storageReport) {
+        padding: 18px 14px;
+        scrollbar-gutter: auto;
+    }
+    #storageCard {
+        gap: 6px 8px;
+        padding: 12px 14px;
+    }
+    #storageCard h2 {
+        font-size: 15px;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+    #showStorage {
+        white-space: nowrap;
+    }
+    .storageInfo {
+        gap: 3px 9px;
+    }
+    .storageUsage {
+        gap: 8px;
+    }
+    .storageProject summary > :nth-child(even),
+    .storageRow > :nth-child(even) {
+        text-align: right;
+    }
+}

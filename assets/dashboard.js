@@ -527,12 +527,28 @@ async function loadAdmin() {
     };
 }
 let refreshQueued = false;
+let storage;
+async function loadStorage() {
+    if (!adminMode) return;
+    try {
+        const { createStorage } = await import('./storage.js');
+        storage = createStorage({ $, action, api, icon, link, node, show });
+        await storage.load();
+    } catch {
+        $('storageCard')?.remove();
+        const unavailable = node('p', 'card', '저장소 화면을 불러오지 못했습니다. 페이지를 다시 열어 주세요.');
+        unavailable.id = 'storageCard';
+        $('status').before(unavailable);
+    }
+}
 async function refresh(afterMerge = false) {
     if (loading) {
         if (afterMerge) refreshQueued = true;
         return;
     }
     let configFailed = false;
+    storage?.destroy();
+    $('storageCard')?.remove();
     $('refresh').disabled = loading = true;
     $('refresh').setAttribute('aria-busy', 'true');
     try {
@@ -545,6 +561,7 @@ async function refresh(afterMerge = false) {
         if (!afterMerge) $('status').replaceChildren();
         init(data);
         await Promise.all([
+            loadStorage(),
             loadChecks(data),
             loadActivity().catch(() => {
                 orgError = true;
@@ -590,6 +607,10 @@ $('refresh').onclick = () => {
     if (!editor || editor.allowReload()) refresh();
 };
 if (adminMode) {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.href = './assets/storage.css';
+    document.head.append(style);
     $('adminLink').textContent = '공개 화면';
     const metrics = node('a', 'adminLink', '게임 지표');
     metrics.href = '/metrics';

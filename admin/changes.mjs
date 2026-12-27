@@ -1,4 +1,4 @@
-import { metricsResource } from './metrics.mjs';
+import { metricsResource, storageResource } from './metrics.mjs';
 import { discover } from './discover.mjs';
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
@@ -337,6 +337,12 @@ export async function changeStatus(number, token) {
 }
 export async function readResource(path, params, token, user, reader) {
     if (path === '/api/session') return { user };
+    if (path === '/api/storage' || path.startsWith('/api/storage/')) {
+        required(!params.size, 400, '저장소 조회에는 추가 조건을 사용할 수 없습니다.');
+        const resource = path.split('/')[3] ?? 'summary';
+        const catalog = resource === 'projects' ? (await snapshot(token)).catalog : null;
+        return storageResource(reader, resource, catalog);
+    }
     if (path === '/api/lifecycle-changes') {
         const entries = await history(token);
         return {
