@@ -55,6 +55,22 @@
                 "https://github.com/byh-playground/rally-frontier/actions/runs/51899727066",
                 "https://github.com/byh-playground/pinmori/actions/runs/51261865606"
             ]
+        },
+        {
+            "id": "class-first-ownership",
+            "name": "Class-first 객체 소유권 정합",
+            "completedOn": "2026-12-28",
+            "targets": [
+                "bloom-soulmori",
+                "rally-frontier",
+                "pinmori"
+            ],
+            "evidence": [
+                "https://github.com/byh-playground/bloom-reference/pull/185",
+                "https://github.com/byh-playground/rally-frontier/pull/599",
+                "https://github.com/byh-playground/bloom-soulmori/pull/178",
+                "https://github.com/byh-playground/pinmori/pull/264"
+            ]
         }
     ],
     "followUps": []
